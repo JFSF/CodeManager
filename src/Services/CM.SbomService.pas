@@ -38,6 +38,7 @@ const
   WarnNoDproj = 'Não se encontrou o ficheiro .dproj: a versão e os caminhos de procura ficam por preencher.';
   WarnNoDelphi = 'Não se encontrou a instalação do Delphi: as units da Embarcadero só se reconhecem pelo nome.';
   WarnNoMap = 'Não se encontrou o ficheiro .map: compila o projeto com o mapa «Detailed» para confirmar as units ligadas.';
+  WarnMapNoUnits = 'O ficheiro .map não tem units que se consigam ler: compila o projeto com o mapa «Detailed» (DCC_MapFile=3).';
 
 function DefaultSbomGenOptions: TSbomGenOptions;
 begin
@@ -73,6 +74,7 @@ var
   Project: TSbomProject;
   Resolve: TSbomResolveOptions;
   DelphiRoot, DprojFile, MapPath, BaseDir: string;
+  MapUnits: TArray<string>;
 begin
   DelphiRoot := AOptions.DelphiRoot;
   if (DelphiRoot = '') and AOptions.AutoDelphi then
@@ -122,10 +124,17 @@ begin
     if AOptions.UseMap then
     begin
       MapPath := FindMapFile(Dproj);
-      if MapPath <> '' then
-        ApplyMapUnits(Result, LoadMapUnits(MapPath), MapPath)
+      if MapPath = '' then
+        Result.Warnings.Add(WarnNoMap)
       else
-        Result.Warnings.Add(WarnNoMap);
+      begin
+        MapUnits := LoadMapUnits(MapPath);
+        // um mapa so de segmentos ou de publicos (DCC_MapFile 1 ou 2) nao diz que units ficaram: usa-lo poria todas de fora
+        if Length(MapUnits) > 0 then
+          ApplyMapUnits(Result, MapUnits, MapPath)
+        else
+          Result.Warnings.Add(WarnMapNoUnits);
+      end;
     end;
 
     if Dproj.Found then

@@ -15,6 +15,28 @@ Todas as alterações relevantes ficam registadas aqui. O formato segue o
   (MIT, Apache-2.0, BSD, MPL, GPL, LGPL, ISC, Zlib e outras), e só quando o texto a justifica. A lista ganha a coluna
   Licença; o resumo e os relatórios, o número de componentes sem licença conhecida e um ponto de atenção; o CycloneDX
   escreve `version`, `licenses` e a ligação do projeto, e o SPDX `versionInfo` e `licenseDeclared`.
+- **SBOM em CycloneDX 1.6:** o formato passa de 1.5 a **1.6**, a versão mínima que a BSI TR-03183-2 v2.1.0 aceita
+  (acompanha o DX.Comply 2.x). Os dois formatos levam o **copyright** do projeto (`LegalCopyright`), e as dependências
+  do CycloneDX saem por ordem, para o mesmo projeto dar sempre o mesmo ficheiro.
+- **Grafo:** navegação pelo **teclado** (setas, `+`/`−`, `0` para ajustar, `Esc`, `Enter` para abrir) e **Shift + roda**
+  para deslocar na horizontal; muito afastado, o nome de cada unit dá lugar a uma barra que se desvanece (ideias do
+  DelphiNodeEditor).
+- **Chart4D 1.3.0:** o projeto usa a 1.3.0 quando está instalada e continua a compilar com a 1.2.0.
+
+### Correções
+
+- **SBOM, origem das units:** só o `lib\` e as pastas da Embarcadero em `source\` contam como Embarcadero; uma
+  biblioteca posta em `source\` ou nos `Extras\` da instalação passa a ser de terceiros (regra do DX.Comply).
+- **SBOM, configurações derivadas:** uma configuração criada a partir de outra (`CfgParent`) herda os caminhos, o mapa e
+  a versão da mãe, como no compilador.
+- **SBOM, ficheiro `.map`:** num package procura-se ao lado do `.bpl` e com o sufixo (`DCC_BplOutput`, `DllSuffix`); um
+  mapa sem units legíveis (`DCC_MapFile` 1 ou 2) já não põe todos os componentes «fora do mapa» e dá um aviso; a leitura
+  de mapas grandes é mais rápida (as expressões regulares compilam-se uma vez).
+- **Grafo:** a curva de um ciclo podia desaparecer quando muito aproximada junto à margem esquerda.
+
+### Manutenção
+
+- `.gitattributes` com o fim de linha CRLF nas fontes do Delphi e os binários marcados como tal (convenção do DX.Comply).
 
 ## [1.0.4] - 2026-10-06
 

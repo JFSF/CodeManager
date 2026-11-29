@@ -291,6 +291,9 @@ contadas como *units externas*.
 - **Simplificar** esconde as ligações para as units usadas por muitas outras (voltam a aparecer ao selecionar uma
   unit); **Ajustar** enquadra o mapa todo; **− / +** afastam e aproximam. O filtro aceita nomes de unit ou de camada
   (atalho: `/`).
+- **Navegar:** arrasta para mover; a **roda** aproxima e afasta em volta do cursor e, com **Shift**, desloca na
+  horizontal. Depois de clicares no mapa, as **setas** deslocam, **+** e **−** aproximam e afastam, **0** ajusta o mapa,
+  **Esc** larga a seleção e **Enter** abre a unit selecionada. Muito afastado, o nome de cada unit dá lugar a uma barra.
 - O cartão **Ciclos** avisa quando há units que se usam em círculo.
 - O **relatório de dependências** exporta-se em **HTML** (autónomo, com o mapa em SVG, tabelas ordenáveis e filtro)
   ou em **Markdown**.
@@ -363,7 +366,12 @@ O CodeManager **não compila** nada. Parte do código-fonte:
 3. Cada unit procura-se nos caminhos do `.dproj`, nas **fontes do Delphi** (`source\`) e nos caminhos da biblioteca do
    IDE. A instalação do Delphi vem da variável `BDS` ou, se não existir, do registo (a mais recente). Uma unit achada
    fica com o ficheiro e o **SHA-256**; uma biblioteca copiada para a pasta do projeto (`libs\`, `modules\`) conta como
-   terceiros, não como código do projeto. O DUnitX, o Indy e o Skia, apesar de virem com o Delphi, também são de terceiros.
+   terceiros, não como código do projeto. Só conta como **Embarcadero** o que está no `lib\` do Delphi ou nas pastas
+   dela em `source\` (`rtl`, `vcl`, `fmx`, `data`, `soap`, `xml`, `internet`...). O resto da instalação é de terceiros:
+   o DUnit, o DUnitX, o Indy, o Skia e o FlatBox2D (vêm com o Delphi, mas têm licença própria) e qualquer biblioteca
+   que lá se ponha (`source\MinhaLib`, `Extras\`).
+4. Se a configuração **deriva de outra** (no IDE, uma configuração criada a partir da `Release`), herda dela os
+   caminhos, o mapa e a versão, como faz o compilador.
 
 A **confiança** diz quanto se sabe de cada componente:
 
@@ -399,7 +407,9 @@ A deteção é uma ajuda e não um parecer jurídico: confirma sempre a licença
 Sem compilar, a lista pode incluir units que não chegam ao executável e não tem as que as bibliotecas usam entre si. Um
 **mapa detalhado** resolve isso: compila o projeto uma vez com **Projeto › Opções › Compilador Delphi › Ligação ›
 Ficheiro de mapa: Detalhado** (ou `DCC_MapFile=3`). O CodeManager procura-o em `DCC_ExeOutput\<nome>.map` (ou na pasta da
-plataforma e da configuração). Com ele, o SBOM:
+plataforma e da configuração); num **package**, primeiro ao lado do `.bpl` (`DCC_BplOutput\<nome><sufixo>.map`). Um mapa
+só de segmentos ou de símbolos públicos (`DCC_MapFile` 1 ou 2) não diz que units ficaram ligadas: não se usa e aparece
+um aviso. Com o mapa detalhado, o SBOM:
 
 - **confirma** as units realmente ligadas ao executável (a evidência passa a *Mapa de ligação*);
 - **acrescenta** as units que ninguém nomeia no código (o que a RTL e as bibliotecas usam entre si);
@@ -416,8 +426,11 @@ plataforma e da configuração). Com ele, o SBOM:
 
 ### Exportar
 
-- **CycloneDX (JSON)** — CycloneDX 1.5 (`.cdx.json`).
+- **CycloneDX (JSON)** — CycloneDX 1.6 (`.cdx.json`).
 - **SPDX (JSON)** — SPDX 2.3 (`.spdx.json`).
+
+Os dois levam o **copyright** do projeto (o `LegalCopyright` das informações de versão), quando existe, e saem sempre
+na mesma ordem: o mesmo projeto dá o mesmo ficheiro, o que facilita comparar versões.
 - **Relatório HTML** — uma página autónoma com o resumo, os pontos de atenção e todos os componentes (tabela ordenável e
   filtro), **nos quatro idiomas** com um seletor na própria página.
 - **Markdown** — o mesmo relatório em texto.
@@ -434,6 +447,8 @@ relativo), para não mostrar a estrutura das tuas pastas.
   dos ficheiros que acompanham a biblioteca (acima); sem eles ficam por declarar (`NOASSERTION` no SPDX) e o fornecedor
   só se indica para a Embarcadero. As units da Embarcadero não têm licença nem versão no relatório.
 - Sem `.map` a lista vem das cláusulas `uses` e pode não coincidir exatamente com o executável.
+- Para a norma alemã **BSI TR-03183-2** (v2.1.0), que detalha o que o Cyber Resilience Act pede, serve o **CycloneDX 1.6**;
+  o SPDX 2.3 fica para as ferramentas que só leem esse formato (a norma pede SPDX 3.0.1 ou mais recente).
 - É só leitura: nunca altera o projeto.
 
 A ideia e as regras de classificação adaptam o [DX.Comply](https://github.com/omonien/DX.Comply) (MIT, Olaf Monien).

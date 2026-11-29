@@ -25,6 +25,7 @@ type
     [Test] procedure VclAndFmxAreToldApartByNameOrFolder;
     [Test] procedure OldNamesWithoutNamespaceUseTheScopes;
     [Test] procedure LibrariesShippedWithDelphiStayThirdParty;
+    [Test] procedure OnlyEmbarcaderoFoldersInsideTheInstallCount;
     [Test] procedure ThirdPartyIsFoundInTheProjectSearchPaths;
     [Test] procedure PasIsPreferredOverDcu;
     [Test] procedure DcuIsTheFallback;
@@ -161,6 +162,30 @@ begin
   Assert.AreEqual(Ord(scStrong), Ord(C.Confidence));
   Assert.AreEqual(Ord(soThirdParty), Ord(FSbom.Find('IdGlobal').Origin));
   Assert.AreEqual(Ord(soRtl), Ord(FSbom.Find('System.SysUtils').Origin), 'a RTL continua da Embarcadero');
+end;
+
+procedure TSbomResolveTests.OnlyEmbarcaderoFoldersInsideTheInstallCount;
+begin
+  // dentro da instalacao, mas fora das pastas da Embarcadero: uma biblioteca posta em source\, os Extras e o lib\
+  FDir.Write('delphi/source/MinhaLib/Minha.Unit.pas', 'unit Minha.Unit;');
+  FDir.Write('delphi/source/Skia/System.Skia.pas', 'unit System.Skia;');
+  FDir.Write('delphi/Extras/Tool/Extra.Tool.pas', 'unit Extra.Tool;');
+  FDir.Write('delphi/lib/win64/release/Data.DB.dcu', 'dcu');
+  FDir.Write('delphi/source/Property Editors/DesignEditors.pas', 'unit DesignEditors;');
+  FOptions.SearchPaths := [FDir.Full('delphi/Extras/Tool'), FDir.Full('delphi/lib/win64/release')];
+  Add('Minha.Unit', soRtl);
+  Add('System.Skia', soRtl);
+  Add('Extra.Tool', soRtl);
+  Add('Data.DB', soThirdParty);
+  Add('DesignEditors', soThirdParty);
+  Add('System.SysUtils', soThirdParty);
+  ResolveSbom(FSbom, FOptions);
+  Assert.AreEqual(Ord(soThirdParty), Ord(FSbom.Find('Minha.Unit').Origin), 'source\MinhaLib nao e da Embarcadero');
+  Assert.AreEqual(Ord(soThirdParty), Ord(FSbom.Find('System.Skia').Origin), 'o Skia tem licenca propria, mesmo com nome System.');
+  Assert.AreEqual(Ord(soThirdParty), Ord(FSbom.Find('Extra.Tool').Origin), 'os Extras sao de terceiros');
+  Assert.AreEqual(Ord(soRtl), Ord(FSbom.Find('Data.DB').Origin), 'o lib\ do Delphi');
+  Assert.AreEqual(Ord(soRtl), Ord(FSbom.Find('DesignEditors').Origin), 'uma pasta conhecida com espaco no nome');
+  Assert.AreEqual(Ord(soRtl), Ord(FSbom.Find('System.SysUtils').Origin), 'source\rtl');
 end;
 
 procedure TSbomResolveTests.ThirdPartyIsFoundInTheProjectSearchPaths;

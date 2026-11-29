@@ -26,6 +26,7 @@ type
     [Test] procedure ProjectUnitsAreListedOnlyWhenAsked;
     [Test] procedure TheMapConfirmsAndAddsUnits;
     [Test] procedure AMissingMapRaisesAWarning;
+    [Test] procedure AMapWithoutUnitsIsNotUsed;
     [Test] procedure TheMapCanBeSwitchedOff;
     [Test] procedure HashesCanBeSwitchedOff;
     [Test] procedure WithoutDelphiAWarningIsRaised;
@@ -223,6 +224,25 @@ begin
     Assert.AreEqual('', S.MapFile);
     Assert.IsTrue(S.Warnings.Contains('Não se encontrou o ficheiro .map: compila o projeto com o mapa «Detailed» para confirmar as units ligadas.'));
     Assert.AreEqual(0, S.NotLinkedCount);
+  finally
+    S.Free;
+  end;
+end;
+
+procedure TSbomServiceTests.AMapWithoutUnitsIsNotUsed;
+var
+  S: TSbom;
+begin
+  // um mapa so de segmentos (DCC_MapFile=1): existe, mas nao diz que units ficaram ligadas
+  WriteProject(False);
+  FDir.Write('proj/out/Win64/Release/Demo.map',
+    ' Start         Length     Name                   Class' + #13#10 +
+    ' 0001:00401000 0000F234H  .text                  CODE' + #13#10);
+  S := Gen;
+  try
+    Assert.AreEqual('', S.MapFile, 'o mapa nao se usa');
+    Assert.AreEqual(0, S.NotLinkedCount, 'nenhum componente fica "fora do mapa"');
+    Assert.IsTrue(S.Warnings.Contains('O ficheiro .map não tem units que se consigam ler: compila o projeto com o mapa «Detailed» (DCC_MapFile=3).'));
   finally
     S.Free;
   end;
