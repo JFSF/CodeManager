@@ -37,6 +37,11 @@ type
     FOnSelect: TNotifyEvent;
     FOnOpen: TNotifyEvent;
     FDblClick: TDoubleClickTracker;
+    // textos ja cortados a medida de cada no ('' = por calcular) e largura da legenda; valem para FTextKey
+    FFitName, FFitDetail: TArray<string>;
+    FLegendW: Single;
+    FTextKey: string;
+    procedure CheckTextCache;
     procedure SetFilter(const Value: string);
     procedure SetEmptyText(const Value: string);
     procedure SetSimplify(const Value: Boolean);
@@ -137,6 +142,8 @@ begin
   FGraph := AGraph;
   FSelected := -1;
   FHover := -1;
+  Hint := '';
+  FTextKey := '';                      // outros nos: a cache de textos refaz-se
   FLayerColors.Clear;
   FLayers := nil;
   FColSizes := nil;
@@ -470,7 +477,6 @@ var
   Alpha: Single;
   Border, FillC: TAlphaColor;
   Rel: Integer;
-  Detail: string;
   ShowText: Boolean;
 begin
   P := Pal;
@@ -516,11 +522,21 @@ begin
     if ShowText then
     begin
       TextR := TRectF.Create(R.Left + 14 * FZoom, R.Top + 2 * FZoom, R.Right - 14 * FZoom, R.Top + R.Height * 0.58);
-      DrawTextRect(Canvas, TextR, FitText(Canvas, N.Name, TextR.Width), Fade(P.Text, Alpha), 11.5 * FZoom, MonoFont,
-        [TFontStyle.fsBold]);
       SubR := TRectF.Create(R.Left + 14 * FZoom, R.Top + R.Height * 0.52, R.Right - 6 * FZoom, R.Bottom - 2 * FZoom);
-      Detail := TrF('usa %d · usada por %d', [N.FanOut, N.FanIn]);
-      DrawTextRect(Canvas, SubR, FitText(Canvas, Detail, SubR.Width), Fade(P.TextFaint, Alpha), 9.5 * FZoom, UiFont);
+      if FFitName[I] = '' then
+      begin
+        // FitText mede com a fonte do canvas: tem de ser a mesma com que o texto se desenha
+        Canvas.Font.Family := MonoFont;
+        Canvas.Font.Size := ScaledSize(11.5 * FZoom);
+        Canvas.Font.Style := [TFontStyle.fsBold];
+        FFitName[I] := FitText(Canvas, N.Name, TextR.Width);
+        Canvas.Font.Family := UiFont;
+        Canvas.Font.Size := ScaledSize(9.5 * FZoom);
+        Canvas.Font.Style := [];
+        FFitDetail[I] := FitText(Canvas, TrF('usa %d · usada por %d', [N.FanOut, N.FanIn]), SubR.Width);
+      end;
+      DrawTextRect(Canvas, TextR, FFitName[I], Fade(P.Text, Alpha), 11.5 * FZoom, MonoFont, [TFontStyle.fsBold]);
+      DrawTextRect(Canvas, SubR, FFitDetail[I], Fade(P.TextFaint, Alpha), 9.5 * FZoom, UiFont);
     end
     else if FZoom > MinTextBarZoom then
     begin
@@ -543,10 +559,14 @@ begin
     Exit;
   X := 12;
   Y := 10;
-  RowW := 0;
-  for I := 0 to High(FLayers) do
-    RowW := Max(RowW, MeasureText(FLayers[I], 11, UiFont));
-  W := RowW + 44;
+  if FLegendW < 0 then
+  begin
+    RowW := 0;
+    for I := 0 to High(FLayers) do
+      RowW := Max(RowW, MeasureText(FLayers[I], 11, UiFont));
+    FLegendW := RowW + 44;
+  end;
+  W := FLegendW;
   R := TRectF.Create(X, Y, X + W, Y + 12 + Length(FLayers) * 20);
   FillRound(Canvas, R, 8, Fade(Pal.Surface, 0.92));
   StrokeRound(Canvas, R, 8, Pal.Border);
@@ -556,6 +576,22 @@ begin
     DrawTextRect(Canvas, TRectF.Create(X + 30, Y + 6 + I * 20, X + W - 4, Y + 28 + I * 20), FLayers[I], Pal.TextDim, 11,
       UiFont);
   end;
+end;
+
+// os textos cortados so mudam com o zoom, a escala, as fontes ou a lingua (e com o grafo: SetGraph limpa a chave)
+procedure TCMGraphView.CheckTextCache;
+var
+  Key: string;
+begin
+  Key := Format('%g|%g|%s|%s|%d', [FZoom, TextScale, MonoFont, UiFont, Ord(CurrentLang)]);
+  if Key = FTextKey then
+    Exit;
+  FTextKey := Key;
+  FFitName := nil;
+  FFitDetail := nil;
+  SetLength(FFitName, FGraph.Nodes.Count);
+  SetLength(FFitDetail, FGraph.Nodes.Count);
+  FLegendW := -1;
 end;
 
 procedure TCMGraphView.Paint;
@@ -568,6 +604,7 @@ begin
     DrawTextRect(Canvas, LocalRect, FEmptyText, Pal.TextFaint, 14, UiFont, [], TTextAlign.Center);
     Exit;
   end;
+  CheckTextCache;
   DrawEdges(View);
   DrawNodes(View);
   DrawLegend;
@@ -623,21 +660,22 @@ begin
   if Idx <> FHover then
   begin
     FHover := Idx;
+    // a dica so se refaz quando muda a unit apontada
+    if Idx >= 0 then
+    begin
+      N := FGraph.Nodes[Idx];
+      Hint := N.Path + sLineBreak + TrF('%d métodos · %d linhas · complexidade máx. %d',
+        [N.Methods, N.Lines, N.MaxComplexity]) + sLineBreak + TrF('usa %d · usada por %d', [N.FanOut, N.FanIn]);
+      ShowHint := True;
+    end
+    else
+      Hint := '';
     Repaint;
   end;
   if Idx >= 0 then
-  begin
-    N := FGraph.Nodes[Idx];
-    Cursor := crHandPoint;
-    Hint := N.Path + sLineBreak + TrF('%d métodos · %d linhas · complexidade máx. %d',
-      [N.Methods, N.Lines, N.MaxComplexity]) + sLineBreak + TrF('usa %d · usada por %d', [N.FanOut, N.FanIn]);
-    ShowHint := True;
-  end
+    Cursor := crHandPoint
   else
-  begin
     Cursor := crDefault;
-    Hint := '';
-  end;
 end;
 
 procedure TCMGraphView.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Single);
@@ -737,6 +775,7 @@ procedure TCMGraphView.DoMouseLeave;
 begin
   inherited;
   FHover := -1;
+  Hint := '';
   FDown := False;
   Repaint;
 end;

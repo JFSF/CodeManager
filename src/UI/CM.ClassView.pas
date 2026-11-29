@@ -21,11 +21,12 @@ type
     Children: Integer;
     Methods: Integer;
     FileText: string;
-    Hint: string;
-    Tag: Integer;               // o indice da classe, para quem abre o codigo
+    Tag: Integer;               // o indice da classe, para quem abre o codigo e para a dica
   end;
 
   TClassOpenEvent = procedure(Sender: TObject; ATag: Integer) of object;
+  // a dica de uma linha, pedida so quando o rato passa por ela (montar todas a cada tecla da pesquisa custava)
+  TClassHintEvent = function(Sender: TObject; ATag: Integer): string of object;
   TClassSortEvent = procedure(Sender: TObject; AColumn: Integer) of object;
 
   TCMClassList = class(TCMControl)
@@ -40,6 +41,7 @@ type
     FDblClick: TDoubleClickTracker;
     FOnOpen: TClassOpenEvent;
     FOnSort: TClassSortEvent;
+    FOnHint: TClassHintEvent;
     function MaxScroll: Single;
     function RowAt(Y: Single): Integer;
     function ColumnAt(X: Single): Integer;
@@ -64,6 +66,7 @@ type
     property SortDescending: Boolean read FSortDesc;
     property OnOpen: TClassOpenEvent read FOnOpen write FOnOpen;
     property OnSort: TClassSortEvent read FOnSort write FOnSort;
+    property OnHint: TClassHintEvent read FOnHint write FOnHint;
   end;
 
 implementation
@@ -197,6 +200,14 @@ var
     DrawTextRect(Canvas, TRectF.Create(ALeft, 0, ALeft + AWidth, HeadH), T, Color, 11, UiFont, [TFontStyle.fsBold], AAlign);
   end;
 
+  // o FitText mede com a fonte do canvas: tem de ser a que se desenha a seguir
+  procedure SetFont(ASize: Single; const AFamily: string);
+  begin
+    Canvas.Font.Family := AFamily;
+    Canvas.Font.Size := ScaledSize(ASize);
+    Canvas.Font.Style := [];
+  end;
+
 begin
   NameW := NameWidth;
   X := 12;
@@ -239,6 +250,7 @@ begin
       Left := TagR.Right + 6;
       W := W - (TagR.Width + 6);
     end;
+    SetFont(12, MonoFont);
     DrawTextRect(Canvas, TRectF.Create(Left, R.Top, Left + Max(20, W), R.Bottom), FitText(Canvas, Row.Name, Max(20, W)),
       Pal.Text, 12, MonoFont);
     X := X + NameW + 8;
@@ -253,6 +265,7 @@ begin
     DrawTextRect(Canvas, TRectF.Create(X, R.Top, X + MethW - 10, R.Bottom), IntToStr(Row.Methods), Pal.TextDim, 11.5, MonoFont,
       [], TTextAlign.Trailing);
     X := X + MethW;
+    SetFont(11, MonoFont);
     DrawTextRect(Canvas, TRectF.Create(X + 10, R.Top, X + FileWidth, R.Bottom), FitText(Canvas, Row.FileText, FileWidth - 10),
       Pal.TextFaint, 11, MonoFont);
   end;
@@ -297,9 +310,9 @@ begin
   if Idx <> FHover then
   begin
     FHover := Idx;
-    if Idx >= 0 then
+    if (Idx >= 0) and Assigned(FOnHint) then
     begin
-      Hint := FRows[Idx].Hint;
+      Hint := FOnHint(Self, FRows[Idx].Tag);
       ShowHint := True;
     end;
     Repaint;

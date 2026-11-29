@@ -51,6 +51,19 @@ Todas as alterações relevantes ficam registadas aqui. O formato segue o
   de mapas grandes é mais rápida (as expressões regulares compilam-se uma vez).
 - **Grafo:** a curva de um ciclo podia desaparecer quando muito aproximada junto à margem esquerda.
 
+### Desempenho
+
+- **Git/SVN/Hg em segundo plano:** a verificação dos ficheiros alterados desde a revisão (depois de cada análise e de
+  cada gravação vigiada) já não congela a janela; o histórico completo só se lê quando há revisões antigas sem commit
+  gravado. Um resultado que chega depois de reveres um ficheiro já não o volta a marcar como alterado.
+- **Dica de ficheiro alterado:** passar o rato já não espera pelo `git log`; o pormenor chega em segundo plano.
+- **Modo vigiar:** a reconciliação da árvore deixa de ser quadrática, os totais recontam-se uma vez por lote e os
+  ficheiros de compilação (`.dcu`, `.exe`, `.map`...) já não vão ao disco.
+- **Pesquisa no Mapa e na Checklist:** cada unit põe-se em minúsculas uma vez, não a cada tecla.
+- **Grafo, Classes, SBOM e Código:** o texto dos nós e a legenda ficam em cache por zoom; a pesquisa nas Classes deixa de
+  ser quadrática; o código guarda a linha mais longa, a largura da margem e os marcadores por linha; o texto mede-se com
+  a letra com que se desenha (nomes que saíam da caixa).
+
 ### Manutenção
 
 - `.gitattributes` com o fim de linha CRLF nas fontes do Delphi e os binários marcados como tal (convenção do DX.Comply).

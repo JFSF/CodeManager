@@ -51,6 +51,12 @@ type
     destructor Destroy; override;
   end;
 
+  // geracao das dicas pedidas em segundo plano; contada por referencia, por isso sobrevive a lista
+  TCMHintGen = class(TInterfacedObject)
+  public
+    Value: Integer;
+  end;
+
   TCMTreeList = class(TCMControl)
   private
     FMode: TListMode;
@@ -68,6 +74,9 @@ type
     FReviewFilter: TReviewFilter;     // vazio = todos os estados
     FStale: THashSet<string>;         // ficheiros revistos que mudaram desde a revisao (Git)
     FStaleHints: TDictionary<string, string>;   // dicas ja calculadas (cada uma custa uma chamada ao git)
+    FHintGen: TCMHintGen;             // muda em SetGit e no destrutor: as respostas antigas do git sao ignoradas
+    FHintGenRef: IInterface;          // mantem FHintGen vivo enquanto houver tarefas a usa-lo
+    FHay: TDictionary<TUnitInfo, string>;   // nome e metodos de cada unit em minusculas, para a pesquisa
     FStaleOnly: Boolean;
     FGitRoot, FGitHead: string;
     FSonar: TSonarSnapshot;           // nao e nosso; nil sem Sonar
@@ -185,7 +194,7 @@ implementation
 
 
 uses
-  CM.Lang;
+  System.Threading, CM.Lang;
 const
   DirH = 42;
   FileH = 38;
@@ -224,6 +233,9 @@ begin
   FLayers := THashSet<string>.Create;
   FStale := THashSet<string>.Create;
   FStaleHints := TDictionary<string, string>.Create;
+  FHintGen := TCMHintGen.Create;
+  FHintGenRef := FHintGen;
+  FHay := TDictionary<TUnitInfo, string>.Create;
   FGroups := TObjectDictionary<string, TList<TUnitInfo>>.Create([doOwnsValues]);
   FGroupKeys := TList<string>.Create;
   FHoverRow := -1;
@@ -237,6 +249,7 @@ end;
 
 destructor TCMTreeList.Destroy;
 begin
+  Inc(FHintGen.Value);           // uma dica ainda a ser calculada deixa de ter efeito
   FFlashTimer.Enabled := False;
   FFlash.Free;
   FRoot.Free;
@@ -248,6 +261,7 @@ begin
   FLayers.Free;
   FStale.Free;
   FStaleHints.Free;
+  FHay.Free;
   inherited;
 end;
 
@@ -406,6 +420,7 @@ var
 
 begin
   FreeAndNil(FRoot);
+  FHay.Clear;
   FGroups.Clear;
   FGroupKeys.Clear;
   if FScan = nil then
@@ -478,16 +493,20 @@ end;
 
 function TCMTreeList.FileMatchesMap(U: TUnitInfo): Boolean;
 var
-  M: TMethodInfo;
+  Hay: string;
+  I: Integer;
 begin
   if FQuery = '' then
     Exit(True);
-  if Pos(FQuery, LowerCase(U.FileName)) > 0 then
-    Exit(True);
-  for M in U.Methods do
-    if (Pos(FQuery, LowerCase(M.Name)) > 0) or (Pos(FQuery, LowerCase(M.Sig)) > 0) then
-      Exit(True);
-  Result := False;
+  // o texto de cada unit passa a minusculas uma so vez (FHay limpa-se em BuildStructure); #1 separa as partes
+  if not FHay.TryGetValue(U, Hay) then
+  begin
+    Hay := LowerCase(U.FileName);
+    for I := 0 to High(U.Methods) do
+      Hay := Hay + #1 + LowerCase(U.Methods[I].Name) + #1 + LowerCase(U.Methods[I].Sig);
+    FHay.Add(U, Hay);
+  end;
+  Result := Pos(FQuery, Hay) > 0;
 end;
 
 function TCMTreeList.NodeHasMatch(ANode: TDirNode): Boolean;
@@ -948,20 +967,56 @@ begin
   DrawTextRect(Canvas, R, AText, AColor, 10.5, MonoFont, [TFontStyle.fsBold], TTextAlign.Center);
 end;
 
-// dica de um ficheiro que mudou desde a revisao (calculada uma vez e guardada)
+// dica de um ficheiro que mudou desde a revisao (calculada uma vez e guardada). O git/svn corre em segundo
+// plano: ate responder fica um texto provisorio e a dica completa aparece no movimento seguinte do rato
 function TCMTreeList.StaleHintFor(const ARow: TRow): string;
 var
   S: TUnitState;
+  Root, Rev, Path, Placeholder: string;
+  Gen: Integer;
+  Box: TCMHintGen;
+  BoxRef: IInterface;
 begin
-  if not FStaleHints.TryGetValue(ARow.U.Path, Result) then
+  if FStaleHints.TryGetValue(ARow.U.Path, Result) then
+    Exit;
+  S := FState.Find(ARow.U.Path);
+  if S = nil then
   begin
-    S := FState.Find(ARow.U.Path);
-    if S = nil then
-      Result := ''
-    else
-      Result := StaleHint(FGitRoot, S.Rev, ARow.U.Path);
-    FStaleHints.Add(ARow.U.Path, Result);
+    FStaleHints.Add(ARow.U.Path, '');
+    Exit('');
   end;
+  Placeholder := Tr('Mudou desde a revisão:') + ' …';
+  FStaleHints.Add(ARow.U.Path, Placeholder);   // nao volta a ser pedida enquanto a tarefa corre
+  Root := FGitRoot;
+  Rev := S.Rev;
+  Path := ARow.U.Path;
+  Gen := FHintGen.Value;
+  Box := FHintGen;
+  BoxRef := FHintGenRef;                       // a tarefa segura a geracao mesmo que a lista seja destruida
+  TTask.Run(
+    procedure
+    var
+      Text: string;
+    begin
+      try
+        Text := StaleHint(Root, Rev, Path);
+      except
+        Exit;                                  // fica o texto provisorio
+      end;
+      TThread.Queue(nil,
+        procedure
+        var
+          Cur: string;
+        begin
+          // a lista foi destruida ou o Git mudou entretanto (SetGit): o resultado ja nao serve.
+          // BoxRef tem de ser usado aqui para ficar capturado (e manter Box vivo)
+          if (BoxRef = nil) or (Box.Value <> Gen) then
+            Exit;
+          if FStaleHints.TryGetValue(Path, Cur) and (Cur = Placeholder) then
+            FStaleHints[Path] := Text;
+        end);
+    end);
+  Result := Placeholder;
 end;
 
 // texto completo de um nome/assinatura que foi cortado com "..." (so se o rato estiver sobre ele)
@@ -1724,6 +1779,7 @@ begin
   FGitHead := AHead;
   FStale.Clear;
   FStaleHints.Clear;
+  Inc(FHintGen.Value);
   if AStale <> nil then
     for P in AStale do
       FStale.Add(P);

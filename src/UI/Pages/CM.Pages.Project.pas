@@ -709,7 +709,7 @@ procedure TProjectPage.ApplyWatchChanges;
 var
   Paths: TArray<string>;
   Overflow, Reconcile: Boolean;
-  Path: string;
+  Path, Ext: string;
   Changes: TList<TScanChange>;
   Change: TScanChange;
   Scan: TProjectScan;
@@ -727,14 +727,24 @@ begin
         Continue;
       if IsSourceFile(Path) then
       begin
-        if RescanFile(Scan, Path, Change) <> rcNone then
+        if RescanFile(Scan, Path, Change, False) <> rcNone then
           Changes.Add(Change);
-      end
+        Continue;
+      end;
+      // a propria pasta ignorada (p.ex. __history a cada gravacao do IDE) nao muda a analise
+      if IsExcludedDir(Copy(Path, Path.LastIndexOf('/') + 2, MaxInt), Scan.ExcludeDirs) then
+        Continue;
+      Ext := LowerCase(TPath.GetExtension(Path));
+      // saidas de compilacao e ficheiros do IDE: nunca sao pastas, poupa a ida ao disco
+      if Ext.StartsWith('.~') or MatchText(Ext, ['.dcu', '.exe', '.dll', '.bpl', '.dcp', '.res',
+           '.map', '.drc', '.identcache', '.local', '.tvsconfig', '.rsm', '.obj', '.o']) then
+        Continue;
       // sem extensao ou pasta existente: pasta criada, renomeada ou apagada
-      else if (TPath.GetExtension(Path) = '') or
-              TDirectory.Exists(TPath.Combine(Scan.Root, Path.Replace('/', PathDelim))) then
+      if (Ext = '') or TDirectory.Exists(TPath.Combine(Scan.Root, Path.Replace('/', PathDelim))) then
         Reconcile := True;
     end;
+    if Changes.Count > 0 then
+      RecountScan(Scan);              // uma vez por lote, nao por ficheiro
     if Reconcile then
       ReconcileScan(Scan, Changes);
     if Changes.Count > 0 then

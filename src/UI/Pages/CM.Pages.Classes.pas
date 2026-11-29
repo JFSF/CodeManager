@@ -21,6 +21,7 @@ type
     FNote: TCMLabel;
     FInterfacesSwitch: TCMSwitch;
     FHier: THierarchy;            // dono da hierarquia actual
+    FIndex: TDictionary<TClassNode, Integer>;   // no -> indice em FHier.Nodes (o IndexOf era linear por linha)
     FStale: Boolean;
     FSortColumn: Integer;         // -1 = pela arvore
     FSortDesc: Boolean;
@@ -28,6 +29,7 @@ type
     procedure OptionChanged(Sender: TObject);
     procedure SortClick(Sender: TObject; AColumn: Integer);
     procedure OpenClick(Sender: TObject; ATag: Integer);
+    function RowHint(Sender: TObject; ATag: Integer): string;
     procedure ExportMdClick(Sender: TObject);
     procedure ExportCsvClick(Sender: TObject);
     procedure DoExport(AKind: Integer);
@@ -92,8 +94,9 @@ begin
   Visible := False;
   FStale := True;
   FSortColumn := -1;
+  FIndex := TDictionary<TClassNode, Integer>.Create;
 
-  Bar := TCMControl.Create(Self);
+  Bar :=TCMControl.Create(Self);
   Bar.Parent := Self;
   Bar.Align := TAlignLayout.Top;
   Bar.Height := 42;
@@ -148,6 +151,7 @@ begin
   FList.EmptyText := Tr('Analise um projeto para ver as classes.');
   FList.OnSort := SortClick;
   FList.OnOpen := OpenClick;
+  FList.OnHint := RowHint;
   ShowSummary;
   ShowNote;
 end;
@@ -155,6 +159,7 @@ end;
 destructor TClassesPage.Destroy;
 begin
   FreeAndNil(FHier);
+  FIndex.Free;
   inherited;
 end;
 
@@ -219,6 +224,7 @@ end;
 procedure TClassesPage.Invalidate;
 begin
   FStale := True;
+  FIndex.Clear;
   FreeAndNil(FHier);
   FSearch.Text := '';
   FSortColumn := -1;
@@ -236,9 +242,14 @@ begin
 end;
 
 procedure TClassesPage.Build;
+var
+  I: Integer;
 begin
+  FIndex.Clear;
   FreeAndNil(FHier);
   FHier := BuildHierarchy(FHost.CurrentScan);
+  for I := 0 to FHier.Nodes.Count - 1 do
+    FIndex.Add(FHier.Nodes[I], I);
   FStale := False;
   FList.EmptyText := Tr('Este projeto não declara classes.');
   ShowSummary;
@@ -312,9 +323,8 @@ procedure TClassesPage.ShowRows;
 var
   Rows: TArray<TClassRow>;
   N: TClassNode;
-  Q, Chain: string;
+  Q: string;
   R: TClassRow;
-  Part: string;
 begin
   FList.SetSort(FSortColumn, FSortDesc);
   if FHier = nil then
@@ -343,29 +353,41 @@ begin
     R.Children := N.Children;
     R.Methods := N.Methods;
     R.FileText := N.UnitPath + ':' + IntToStr(N.Line);
-    R.Tag := FHier.Nodes.IndexOf(N);
-    Chain := '';
-    for Part in N.Chain do
-    begin
-      if Chain <> '' then
-        Chain := Chain + ' → ';
-      Chain := Chain + Part;
-    end;
-    if N.ExternalBase <> '' then
-    begin
-      Chain := Chain + ' → ' + N.ExternalBase;
-      if not N.Exact then
-        Chain := Chain + ' …';
-    end;
-    R.Hint := Chain + sLineBreak + Tr('Profundidade') + ': ' + DepthText(N);
-    if N.Descendants > 0 then
-      R.Hint := R.Hint + sLineBreak + Tr('Descendentes') + ': ' + IntToStr(N.Descendants);
-    if Length(N.Interfaces) > 0 then
-      R.Hint := R.Hint + sLineBreak + Tr('Interfaces') + ': ' + string.Join(', ', N.Interfaces);
-    R.Hint := R.Hint + sLineBreak + R.FileText;
+    if not FIndex.TryGetValue(N, R.Tag) then
+      R.Tag := -1;                   // como o IndexOf de antes
     Rows := Rows + [R];
   end;
   FList.SetRows(Rows);
+end;
+
+// a dica de uma linha: monta-se so quando o rato chega a ela
+function TClassesPage.RowHint(Sender: TObject; ATag: Integer): string;
+var
+  N: TClassNode;
+  Chain, Part: string;
+begin
+  if (FHier = nil) or (ATag < 0) or (ATag >= FHier.Nodes.Count) then
+    Exit('');
+  N := FHier.Nodes[ATag];
+  Chain := '';
+  for Part in N.Chain do
+  begin
+    if Chain <> '' then
+      Chain := Chain + ' → ';
+    Chain := Chain + Part;
+  end;
+  if N.ExternalBase <> '' then
+  begin
+    Chain := Chain + ' → ' + N.ExternalBase;
+    if not N.Exact then
+      Chain := Chain + ' …';
+  end;
+  Result := Chain + sLineBreak + Tr('Profundidade') + ': ' + DepthText(N);
+  if N.Descendants > 0 then
+    Result := Result + sLineBreak + Tr('Descendentes') + ': ' + IntToStr(N.Descendants);
+  if Length(N.Interfaces) > 0 then
+    Result := Result + sLineBreak + Tr('Interfaces') + ': ' + string.Join(', ', N.Interfaces);
+  Result := Result + sLineBreak + N.UnitPath + ':' + IntToStr(N.Line);
 end;
 
 procedure TClassesPage.ShowNote;
