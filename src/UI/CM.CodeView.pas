@@ -30,6 +30,8 @@ type
     FLineH, FCharW: Single;
     FLigatures: Boolean;
     FMarkers: TArray<TCodeMarker>;       // por linha, a ordem de chegada
+    FFirstMark: TDictionary<Integer, Integer>;   // linha -> indice do primeiro ponto dessa linha em FMarkers
+    FGutter: Single;                     // GutterW, medido uma vez por Paint (usado por DrawSegment)
     function MarkersOnLine(ALine: Integer): TArray<TCodeMarker>;
     procedure MeasureFont;
     procedure SetLigatures(const Value: Boolean);
@@ -58,6 +60,7 @@ type
     procedure Resize; override;
   public
     constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
     // ADoc continua a ser de quem o passou; nil limpa a vista. O scroll volta ao principio
     procedure SetDoc(ADoc: TCodeDoc);
     // leva a linha (a partir de 0) para o terco de cima da vista e destaca-a
@@ -165,8 +168,15 @@ begin
   FMarkLine := -1;
   FLineH := Round(ScaledSize(CodeFontSize) * 1.6);
   FLigatures := True;
+  FFirstMark := TDictionary<Integer, Integer>.Create;
   MeasureFont;
   FEmptyText := Tr('Sem código para mostrar.');
+end;
+
+destructor TCMCodeView.Destroy;
+begin
+  FFirstMark.Free;
+  inherited;
 end;
 
 procedure TCMCodeView.MeasureFont;
@@ -178,8 +188,13 @@ begin
 end;
 
 procedure TCMCodeView.SetMarkers(const AMarkers: TArray<TCodeMarker>);
+var
+  I: Integer;
 begin
   FMarkers := AMarkers;
+  FFirstMark.Clear;
+  for I := 0 to High(FMarkers) do
+    FFirstMark.TryAdd(FMarkers[I].Line, I);   // so o primeiro de cada linha: e o que o Paint desenha
   Repaint;
 end;
 
@@ -188,6 +203,8 @@ var
   M: TCodeMarker;
 begin
   Result := nil;
+  if not FFirstMark.ContainsKey(ALine) then
+    Exit;
   for M in FMarkers do
     if M.Line = ALine then
       Result := Result + [M];
@@ -330,10 +347,12 @@ var
 begin
   if ALen <= 0 then
     Exit;
-  X := GutterW + 12 + (AFrom - 1) * FCharW - FScrollX;
-  if (X + ALen * FCharW < GutterW) or (X > Width) then
+  X := FGutter + 12 + (AFrom - 1) * FCharW - FScrollX;
+  if (X + ALen * FCharW < FGutter) or (X > Width) then
     Exit;                                      // fora da vista
   S := Copy(AText, AFrom, ALen);
+  if (AKind = skPlain) and (Trim(S) = '') then
+    Exit;                                      // so espacos (o recuo): nao ha nada para desenhar
   Style := [];
   if AKind = skKeyword then
     Style := [TFontStyle.fsBold]
@@ -423,9 +442,9 @@ end;
 procedure TCMCodeView.DrawScrollbars;
 begin
   if MaxScrollY > 0 then
-    FillRound(Canvas, VThumb, 4, Fade(Pal.TextFaint, IfThen(FDragV, 0.9, 0.55)));
+    FillRound(Canvas, VThumb, 4, Fade(Pal.TextFaint, IfThen(FDragV, 0.9, 0.8)));
   if MaxScrollX > 0 then
-    FillRound(Canvas, HThumb, 4, Fade(Pal.TextFaint, IfThen(FDragH, 0.9, 0.55)));
+    FillRound(Canvas, HThumb, 4, Fade(Pal.TextFaint, IfThen(FDragH, 0.9, 0.8)));
 end;
 
 procedure TCMCodeView.Paint;
@@ -436,6 +455,7 @@ var
   G: Single;
   NumR, Row, Dot: TRectF;
   Mk: TCodeMarker;
+  MkIdx: Integer;
 begin
   State := Canvas.SaveState;
   try
@@ -447,6 +467,7 @@ begin
       Exit;
     end;
     G := GutterW;
+    FGutter := G;
     // a margem com os numeros de linha
     FillRound(Canvas, TRectF.Create(0, 0, G, Height), 0, Pal.Surface2);
     FillRound(Canvas, TRectF.Create(G, 0, G + 1, Height), 0, Pal.Border);
@@ -462,16 +483,15 @@ begin
         FillRound(Canvas, Row, 0, Fade(Pal.Accent, 0.13));
       end;
       NumR := TRectF.Create(0, Y, G - 10, Y + FLineH);
-      if Length(FMarkers) > 0 then
-        for Mk in MarkersOnLine(I) do
-        begin
-          Dot := TRectF.Create(5, Y + FLineH / 2 - 3.5, 12, Y + FLineH / 2 + 3.5);
-          if Mk.Ring then
-            StrokeRound(Canvas, Dot, 3.5, Mk.Color, 1.5)
-          else
-            FillRound(Canvas, Dot, 3.5, Mk.Color);
-          Break;                    // um ponto por linha: a dica leva todos
-        end;
+      if FFirstMark.TryGetValue(I, MkIdx) then
+      begin
+        Mk := FMarkers[MkIdx];      // um ponto por linha: a dica leva todos
+        Dot := TRectF.Create(5, Y + FLineH / 2 - 3.5, 12, Y + FLineH / 2 + 3.5);
+        if Mk.Ring then
+          StrokeRound(Canvas, Dot, 3.5, Mk.Color, 1.5)
+        else
+          FillRound(Canvas, Dot, 3.5, Mk.Color);
+      end;
       DrawTextRect(Canvas, NumR, IntToStr(I + 1), Pick(I = FMarkLine, Pal.Accent, Pal.TextFaint), CodeFontSize - 1,
         CodeFont, [], TTextAlign.Trailing);
     end;
@@ -669,6 +689,10 @@ begin
     ThumbR := TRectF.Create(R.Left + 82, R.CenterPoint.Y - 9, R.Left + 82 + W, R.CenterPoint.Y + 9);
     StrokeRound(Canvas, ThumbR, 9, Row.Color, 1);
     DrawTextRect(Canvas, ThumbR, Row.Tag, Row.Color, 10, UiFont, [TFontStyle.fsBold], TTextAlign.Center);
+    // o FitText mede com a fonte do canvas: tem de ser a que se desenha a seguir
+    Canvas.Font.Family := UiFont;
+    Canvas.Font.Size := ScaledSize(12);
+    Canvas.Font.Style := [];
     DrawTextRect(Canvas, TRectF.Create(ThumbR.Right + 10, R.Top, R.Right - 6, R.Bottom),
       FitText(Canvas, Row.Text, R.Right - 6 - (ThumbR.Right + 10)), Pal.Text, 12, UiFont);
   end;
@@ -678,7 +702,7 @@ begin
     ThumbH := Max(24, TrackH * Height / (Length(FRows) * IssueRowH + 8));
     ThumbR := TRectF.Create(Width - 9, 4 + (TrackH - ThumbH) * (FScrollY / MaxScroll), Width - 3,
       4 + (TrackH - ThumbH) * (FScrollY / MaxScroll) + ThumbH);
-    FillRound(Canvas, ThumbR, 3, Fade(Pal.TextFaint, 0.55));
+    FillRound(Canvas, ThumbR, 3, Fade(Pal.TextFaint, 0.8));
   end;
 end;
 
@@ -829,11 +853,15 @@ begin
       StrokeRound(Canvas, R, 8, Pal.Border, 1);
     end;
     C := CloseRect(I);
-    Txt := FitText(Canvas, FTitles[I], R.Width - 12 - 30);
     if Active then
       Style := [TFontStyle.fsBold]
     else
       Style := [];
+    // o FitText mede com a fonte do canvas: tem de ser a que se desenha a seguir
+    Canvas.Font.Family := MonoFont;
+    Canvas.Font.Size := ScaledSize(12);
+    Canvas.Font.Style := Style;
+    Txt := FitText(Canvas, FTitles[I], R.Width - 12 - 30);
     DrawTextRect(Canvas, TRectF.Create(R.Left + 12, R.Top, C.Left, R.Bottom), Txt,
       Pick(Active, Pal.AccentStrong, Pal.TextDim), 12, MonoFont, Style);
     if (I = FHoverClose) then

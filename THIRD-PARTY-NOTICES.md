@@ -7,7 +7,7 @@ O CodeManager usa os componentes abaixo. Os seus avisos de licença acompanham e
 Gráficos do Painel. É compilado a partir do código-fonte para dentro do executável.
 
 - Projeto: <https://github.com/GDKsoftware/Chart4D> (instalado pelo GetIt do Delphi)
-- Versão usada: 1.2.0
+- Versão usada: 1.3.0 (compatível com a 1.2.0)
 - Licença: MIT
 
 ```text
@@ -51,7 +51,7 @@ Os ícones da interface (`CM.Theme`) são formas vetoriais dos Material Design I
 ## DX.Comply
 
 A funcionalidade **SBOM** (a página SBOM, o relatório e os formatos CycloneDX e SPDX) adapta ideias e regras do DX.Comply:
-as regras de classificação da origem das units, a leitura do ficheiro `.map`, a estrutura dos documentos CycloneDX 1.5 e
+as regras de classificação da origem das units, a leitura do ficheiro `.map`, a estrutura dos documentos CycloneDX 1.6 e
 SPDX 2.3 e o desenho dos relatórios. O código do CodeManager é próprio, escrito para a sua arquitetura (só leitura, sem
 IDE nem compilação), e está nas unidades `CM.Sbom`, `CM.Dproj`, `CM.MapFile`, `CM.SbomResolve`, `CM.SbomFormats`,
 `CM.SbomReport` e `CM.SbomService`.
@@ -86,10 +86,11 @@ SOFTWARE.
 
 ## DelphiNodeEditor
 
-A forma dos nós e das ligações em curva do mapa de dependências inspira-se neste projeto; o código do CodeManager é
-próprio (não copia o do DelphiNodeEditor).
+Um editor de nós em FireMonkey. A forma dos nós e das ligações em curva do mapa de dependências inspira-se neste
+projeto, tal como a barra que substitui o nome quando o mapa está muito afastado e a navegação pelo teclado e pela roda
+com Shift; o código do CodeManager é próprio (não copia o do DelphiNodeEditor).
 
-- Projeto: <https://github.com/HemulGM/DelphiNodeEditor>
+- Projeto: <https://github.com/HemulGM/DelphiNodeEditor> (revisto contra `d13fb5d`, 19-08-2026)
 - Autor: HemulGM
-- Licença: MIT
+- Licença: MIT — Copyright (c) 2026 HemulGM
 

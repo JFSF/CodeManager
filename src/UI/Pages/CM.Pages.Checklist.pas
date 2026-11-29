@@ -7,7 +7,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.Types, System.UITypes, System.Math, System.IOUtils,
-  System.Rtti, System.StrUtils,
+  System.Rtti, System.StrUtils, System.Threading,
   FMX.Types, FMX.Controls, FMX.Layouts, FMX.Dialogs, FMX.Platform, FMX.DialogService.Sync,
   CM.Theme, CM.Controls, CM.Layouts, CM.TreeList, CM.Analyzer, CM.Store, CM.Stats, CM.Plan, CM.GitReview, CM.Vcs, CM.SonarModel, CM.Pages.Host;
 
@@ -28,6 +28,9 @@ type
     FGitShowBtn: TCMButton;
     FGitTimer: TTimer;             // adia a consulta ao git: o IDE grava varias vezes seguidas
     FStalePaths: TArray<string>;
+    FGitBusy: Boolean;             // ha uma consulta ao Git em curso (so corre uma de cada vez)
+    FGitAgain: Boolean;            // pediram outra consulta enquanto essa corria
+    FGitToast: Boolean;            // "Atualizar" pediu o aviso com o resultado
     FPlanStats: TCMKeyValue;       // cobertura do plano; o cartao so aparece quando ha plano
     FChips: TCMChipFlow;
     FStateChips: TCMChipFlow;      // filtros por estado de revisao, com a contagem de ficheiros
@@ -41,6 +44,7 @@ type
     procedure FitProgressCard;
     procedure ShowPlanCard;
     procedure GitTick(Sender: TObject);
+    procedure GitDone(AScan: TProjectScan; const ARoot: string; const ASnaps: TArray<TReviewSnap>; var R: TGitReviewResult);
     procedure SonarRefreshClick(Sender: TObject);
     procedure SonarSyncClick(Sender: TObject);
     procedure GitShowClick(Sender: TObject);
@@ -507,26 +511,91 @@ end;
 procedure TChecklistPage.RefreshGit;
 var
   Scan: TProjectScan;
-  R: TGitReviewResult;
+  Root: string;
+  Snaps: TArray<TReviewSnap>;
 begin
   FGitTimer.Enabled := False;
   Scan := FHost.CurrentScan;
-  if (Scan = nil) or (Scan.Root = '') then
+  if (Scan = nil) or (Scan.Root = '') or (FHost.CurrentState = nil) then
   begin
+    FGitToast := False;
     FList.SetGit('', '', nil);
     FStalePaths := nil;
     ShowGitCard('');
     Exit;
   end;
-  R := FindStaleReviews(Scan.Root, Scan, FHost.CurrentState);
+  // uma consulta de cada vez: as que chegam entretanto juntam-se numa so, feita no fim (GitDone)
+  if FGitBusy then
+  begin
+    FGitAgain := True;
+    Exit;
+  end;
+  FGitBusy := True;
+  // o progresso copia-se aqui (na thread da interface); so as consultas ao Git correm em segundo plano
+  Root := Scan.Root;
+  Snaps := SnapReviews(Scan, FHost.CurrentState);
+  TTask.Run(
+    procedure
+    var
+      R: TGitReviewResult;
+    begin
+      try
+        R := ComputeStaleReviews(Root, Snaps);
+      except
+        R := Default(TGitReviewResult);    // como fora de um repositorio
+      end;
+      TThread.Queue(nil,
+        procedure
+        begin
+          GitDone(Scan, Root, Snaps, R);
+        end);
+    end);
+end;
+
+procedure TChecklistPage.GitDone(AScan: TProjectScan; const ARoot: string; const ASnaps: TArray<TReviewSnap>; var R: TGitReviewResult);
+var
+  Again: Boolean;
+  Snap: TReviewSnap;
+  S: TUnitState;
+begin
   try
-    FList.SetGit(Scan.Root, R.Head, R.Stale);
-    FStalePaths := R.Stale.ToArray;
-    if R.Backfilled > 0 then
-      FHost.MarkStateDirty;          // as revisoes antigas ganharam o commit
-    ShowGitCard(R.Head);
+    FGitBusy := False;
+    Again := FGitAgain;
+    FGitAgain := False;
+    if FHost.ShuttingDown then
+      Exit;
+    // AScan so se compara: pode ja ter sido libertado (e o endereco reaproveitado noutra pasta)
+    if (AScan = FHost.CurrentScan) and (FHost.CurrentState <> nil) and SameText(FHost.CurrentScan.Root, ARoot) then
+    begin
+      // revisto ou reposto enquanto o Git corria: a copia desse ficheiro ja nao vale
+      // (antes de ApplyBackfill, que muda o Rev das revisoes antigas)
+      if R.Stale <> nil then
+        for Snap in ASnaps do
+        begin
+          S := FHost.CurrentState.Find(Snap.Path);
+          if (S = nil) or (S.Ts <> Snap.Ts) or (S.Rev <> Snap.Rev) then
+            R.Stale.Remove(Snap.Path);
+        end;
+      if ApplyBackfill(FHost.CurrentState, R.Backfill) > 0 then
+        FHost.MarkStateDirty;        // as revisoes antigas ganharam o commit
+      FList.SetGit(ARoot, R.Head, R.Stale);
+      if R.Stale <> nil then
+        FStalePaths := R.Stale.ToArray
+      else
+        FStalePaths := nil;
+      ShowGitCard(R.Head);
+      if FGitToast and not Again then  // o aviso fica para a consulta que ainda vai correr
+      begin
+        FGitToast := False;
+        FHost.Toast(Format(Tr('%s: %d ficheiros revistos mudaram desde a revisão'),
+          [VcsName(DetectVcs(ARoot)), Length(FStalePaths)]));
+      end;
+    end;
+    if Again then
+      RefreshGit;
   finally
     R.Stale.Free;
+    R.Stale := nil;
   end;
 end;
 
@@ -570,27 +639,28 @@ end;
 
 procedure TChecklistPage.GitRefreshClick(Sender: TObject);
 begin
+  FGitToast := True;             // o aviso sai quando a consulta acabar (GitDone)
   RefreshGit;
-  FHost.Toast(Format(Tr('%s: %d ficheiros revistos mudaram desde a revisão'),
-    [VcsName(DetectVcs(FHost.CurrentScan.Root)), Length(FStalePaths)]));
 end;
 
 procedure TChecklistPage.GitResetClick(Sender: TObject);
 var
   Path: string;
+  Paths: TArray<string>;
   S: TUnitState;
 begin
-  if Length(FStalePaths) = 0 then
+  Paths := FStalePaths;          // o dialogo processa a fila: GitDone pode trocar FStalePaths entretanto
+  if Length(Paths) = 0 then
   begin
     FHost.Toast(Tr('Nenhum ficheiro revisto mudou desde a revisão'));
     Exit;
   end;
   if TDialogServiceSync.MessageDialog(
     Format(Tr('Voltar a «por rever» os %d ficheiros que mudaram desde a revisão? ') +
-      Tr('Ficam sem estado de revisão; Compila, Sonar, prioridade e notas mantêm-se.'), [Length(FStalePaths)]),
+      Tr('Ficam sem estado de revisão; Compila, Sonar, prioridade e notas mantêm-se.'), [Length(Paths)]),
     TMsgDlgType.mtConfirmation, [TMsgDlgBtn.mbYes, TMsgDlgBtn.mbNo], TMsgDlgBtn.mbNo, 0) <> mrYes then
     Exit;
-  for Path in FStalePaths do
+  for Path in Paths do
   begin
     S := FHost.CurrentState.Find(Path);
     if S <> nil then

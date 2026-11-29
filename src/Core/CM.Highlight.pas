@@ -26,6 +26,7 @@ type
   TCodeDoc = class
   private
     FLines: TArray<TCodeLine>;
+    FLongest: Integer;           // calculado uma vez no Create (as linhas nao mudam depois)
   public
     constructor Create(const AText: string);
     function Count: Integer;
@@ -278,6 +279,8 @@ begin
   begin
     FLines[I].Text := ExpandTabs(Raw[I]);
     FLines[I].Spans := ScanLine(FLines[I].Text, Block);
+    if Length(FLines[I].Text) > FLongest then
+      FLongest := Length(FLines[I].Text);
   end;
 end;
 
@@ -292,13 +295,8 @@ begin
 end;
 
 function TCodeDoc.LongestLine: Integer;
-var
-  I: Integer;
 begin
-  Result := 0;
-  for I := 0 to High(FLines) do
-    if Length(FLines[I].Text) > Result then
-      Result := Length(FLines[I].Text);
+  Result := FLongest;
 end;
 
 { procurar rotinas }

@@ -34,8 +34,9 @@ function MixColors(AFrom, ATo: Cardinal; AAmount: Double): Cardinal;
 function RelativeLuminance(AColor: Cardinal): Double;
 function ContrastRatio(AColor1, AColor2: Cardinal): Double;
 
-// as cores do tema claro ou escuro para a cor de destaque escolhida. ASurface e o fundo dos cartoes desse tema
-function DeriveAccent(ABase: Cardinal; ADark: Boolean; ASurface: Cardinal): TAccentSet;
+// as cores do tema claro ou escuro para a cor de destaque escolhida. ASurface e o fundo dos cartoes desse tema e
+// ASurface2 o fundo secundario (linhas realcadas, caixas); a cor tem de se ler bem sobre os dois (0 = so ASurface)
+function DeriveAccent(ABase: Cardinal; ADark: Boolean; ASurface: Cardinal; ASurface2: Cardinal = 0): TAccentSet;
 
 implementation
 
@@ -181,7 +182,7 @@ begin
   Result := (L1 + 0.05) / (L2 + 0.05);
 end;
 
-function DeriveAccent(ABase: Cardinal; ADark: Boolean; ASurface: Cardinal): TAccentSet;
+function DeriveAccent(ABase: Cardinal; ADark: Boolean; ASurface: Cardinal; ASurface2: Cardinal): TAccentSet;
 const
   White = $FFFFFFFF;
   Black = $FF0E1513;
@@ -190,6 +191,14 @@ var
   H, S, L: Double;
   Color: Cardinal;
   Guard: Integer;
+
+  // a cor ainda nao se le bem sobre algum dos fundos?
+  function Weak(AColor, AFirst: Cardinal): Boolean;
+  begin
+    Result := (ContrastRatio(AColor, AFirst) < MinContrast) or
+      ((ASurface2 <> 0) and (ContrastRatio(AColor, ASurface2) < MinContrast));
+  end;
+
 begin
   ColorToHsl(ABase, H, S, L);
   Color := ABase;
@@ -197,7 +206,7 @@ begin
   if ADark then
   begin
     // no tema escuro a cor sobe de luminosidade ate se ler bem sobre os cartoes
-    while (ContrastRatio(Color, ASurface) < MinContrast) and (L < 0.92) and (Guard < 60) do
+    while Weak(Color, ASurface) and (L < 0.92) and (Guard < 60) do
     begin
       L := L + 0.02;
       Color := HslToColor(H, S, L);
@@ -209,8 +218,8 @@ begin
   end
   else
   begin
-    // no tema claro desce ate o texto branco por cima ler bem (botoes cheios)
-    while (ContrastRatio(Color, White) < MinContrast) and (L > 0.08) and (Guard < 60) do
+    // no tema claro desce ate o texto branco por cima ler bem (botoes cheios) e ela propria se ler sobre os fundos
+    while Weak(Color, White) and (L > 0.08) and (Guard < 60) do
     begin
       L := L - 0.02;
       Color := HslToColor(H, S, L);

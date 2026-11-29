@@ -1,6 +1,6 @@
 ﻿unit Tests.SbomFormats;
 
-// Testes dos escritores de SBOM (CM.SbomFormats): CycloneDX 1.5 e SPDX 2.3 em JSON, e dos validadores.
+// Testes dos escritores de SBOM (CM.SbomFormats): CycloneDX 1.6 e SPDX 2.3 em JSON, e dos validadores.
 
 interface
 
@@ -50,6 +50,8 @@ type
     [Test] procedure CycloneDxValidatorRejectsAnEmptyLicense;
     [Test] procedure SpdxWritesVersionAndDeclaredLicense;
     [Test] procedure SpdxKeepsNoAssertionWithoutLicense;
+    [Test] procedure BothFormatsWriteTheProjectCopyright;
+    [Test] procedure CycloneDxDependenciesAreInAStableOrder;
   end;
 
 implementation
@@ -150,7 +152,8 @@ begin
   R := Cdx;
   try
     Assert.AreEqual('CycloneDX', R.GetValue<string>('bomFormat'));
-    Assert.AreEqual('1.5', R.GetValue<string>('specVersion'));
+    Assert.AreEqual('1.6', R.GetValue<string>('specVersion'));
+    Assert.AreEqual('http://cyclonedx.org/schema/bom-1.6.schema.json', R.GetValue<string>('$schema'));
     Assert.AreEqual('urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79', R.GetValue<string>('serialNumber'));
     Assert.AreEqual(1, R.GetValue<Integer>('version'));
     Assert.IsTrue(R.GetValue('metadata') is TJSONObject);
@@ -458,7 +461,7 @@ begin
   Assert.Contains(Problem, 'não existe');
   Assert.IsFalse(ValidateCycloneDx(Good.Replace(StringOfChar('c', 64), 'curto'), Problem));
   Assert.Contains(Problem, 'hash SHA-256');
-  Assert.IsFalse(ValidateCycloneDx(Good.Replace('"specVersion": "1.5"', '"x": "1.5"'), Problem));
+  Assert.IsFalse(ValidateCycloneDx(Good.Replace('"specVersion": "1.6"', '"x": "1.6"'), Problem));
   Assert.Contains(Problem, 'specVersion');
 end;
 
@@ -663,6 +666,59 @@ begin
   finally
     R.Free;
   end;
+end;
+
+procedure TSbomFormatsTests.BothFormatsWriteTheProjectCopyright;
+var
+  R: TJSONObject;
+  Arr: TJSONArray;
+begin
+  // sem copyright: o CycloneDX nao escreve o campo e o SPDX diz NOASSERTION
+  R := Cdx;
+  try
+    Assert.IsNull(R.FindValue('metadata.component.copyright'));
+  finally
+    R.Free;
+  end;
+  FSbom.Project.Copyright := '(c) 2026 Acme';
+  R := Cdx;
+  try
+    Assert.AreEqual('(c) 2026 Acme', R.GetValue<string>('metadata.component.copyright'));
+  finally
+    R.Free;
+  end;
+  R := Spdx;
+  try
+    Arr := R.GetValue('packages') as TJSONArray;
+    Assert.AreEqual('(c) 2026 Acme', (Arr.Items[0] as TJSONObject).GetValue<string>('copyrightText'), 'o pacote da aplicacao');
+    Assert.AreEqual('NOASSERTION', (Arr.Items[1] as TJSONObject).GetValue<string>('copyrightText'), 'as units nao herdam');
+  finally
+    R.Free;
+  end;
+end;
+
+procedure TSbomFormatsTests.CycloneDxDependenciesAreInAStableOrder;
+var
+  R: TJSONObject;
+  Deps: TJSONArray;
+  I: Integer;
+  Prev, Ref: string;
+begin
+  R := Cdx;
+  try
+    Deps := R.GetValue('dependencies') as TJSONArray;
+    Assert.AreEqual('app:Demo', (Deps.Items[0] as TJSONObject).GetValue<string>('ref'), 'a aplicacao vem primeiro');
+    Prev := '';
+    for I := 1 to Deps.Count - 1 do
+    begin
+      Ref := (Deps.Items[I] as TJSONObject).GetValue<string>('ref');
+      Assert.IsTrue(CompareStr(Prev, Ref) < 0, Prev + ' antes de ' + Ref);
+      Prev := Ref;
+    end;
+  finally
+    R.Free;
+  end;
+  Assert.AreEqual(SbomCycloneDxJson(FSbom, FOptions), SbomCycloneDxJson(FSbom, FOptions), 'o mesmo SBOM da o mesmo texto');
 end;
 
 end.

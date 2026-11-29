@@ -26,6 +26,7 @@ type
     [Test] procedure OnAccentIsTheBestOfBlackAndWhite;
     [Test] procedure PresetsAreValidAndDistinct;
     [Test] procedure ExtremeColorsDoNotBreakTheDerivation;
+    [Test] procedure AccentsAlsoReadOnTheSecondSurface;
   end;
 
 implementation
@@ -189,6 +190,26 @@ begin
     S := DeriveAccent(C, True, DarkSurface);
     Assert.IsTrue(S.Accent <> 0);
     Assert.IsTrue(S.Soft <> 0);
+  end;
+end;
+
+procedure TColorsTests.AccentsAlsoReadOnTheSecondSurface;
+const
+  LightSurface2 = $FFEEF0EB;
+  DarkSurface2 = $FF202426;
+var
+  I: Integer;
+  S: TAccentSet;
+begin
+  // as linhas realcadas e as caixas usam o fundo secundario: a cor de destaque tem de se ler la tambem
+  for I := 0 to AccentPresetCount - 1 do
+  begin
+    S := DeriveAccent(AccentPresetColors[I], False, LightSurface, LightSurface2);
+    Assert.IsTrue(ContrastRatio(S.Accent, LightSurface2) >= 4.5, AccentPresetNames[I] + ' (claro)');
+    Assert.IsTrue(ContrastRatio(S.Accent, LightSurface) >= 4.5, AccentPresetNames[I] + ' (claro, branco)');
+    S := DeriveAccent(AccentPresetColors[I], True, DarkSurface, DarkSurface2);
+    Assert.IsTrue(ContrastRatio(S.Accent, DarkSurface2) >= 4.5, AccentPresetNames[I] + ' (escuro)');
+    Assert.IsTrue(ContrastRatio(S.Accent, DarkSurface) >= 4.5, AccentPresetNames[I] + ' (escuro, cartao)');
   end;
 end;
 

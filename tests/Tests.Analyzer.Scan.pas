@@ -69,6 +69,8 @@ type
     [Test] procedure ReconcilePicksUpCreatedAndDeletedFiles;
     [Test] procedure ReconcileWithoutChangesReportsNothing;
     [Test] procedure ReconcileHandlesRenamedFolder;
+    [Test] procedure ReconcileFindsChangesAndRecountsTotals;
+    [Test] procedure RescanWithoutRecountDefersTotals;
   end;
 
 implementation
@@ -497,6 +499,43 @@ begin
   finally
     Changes.Free;
   end;
+end;
+
+procedure TRescanTests.ReconcileFindsChangesAndRecountsTotals;
+var
+  Changes: TList<TScanChange>;
+begin
+  // ja havia uma alteracao no lote: a reconciliacao so junta as suas e recalcula os totais no fim
+  FDir.Write('New/n.pas', UnitWith(['N1', 'N2']));
+  FDir.Write('New/Deep/m.pas', UnitWith(['M1']));
+  FDir.Delete('c.pas');
+  Changes := TList<TScanChange>.Create;
+  try
+    Changes.Add(Default(TScanChange));
+    ReconcileScan(FScan, Changes);
+    Assert.AreEqual<NativeInt>(4, Changes.Count);
+    Assert.AreEqual('c.pas', Changes[1].Path);
+    Assert.AreEqual(Ord(rcRemoved), Ord(Changes[1].Kind));
+    Assert.AreEqual(Ord(rcAdded), Ord(Changes[2].Kind));
+    Assert.AreEqual(Ord(rcAdded), Ord(Changes[3].Kind));
+    Assert.AreEqual('a.pas|New/Deep/m.pas|New/n.pas|Sub/x.pas', UnitPaths(FScan));
+    Assert.AreEqual(6, FScan.TotalMethods);      // A1, A2, N1, N2, M1, X1
+    Assert.AreEqual(3, FScan.Folders);           // New, New/Deep, Sub
+    Assert.AreEqual(4, FScan.UnitsWithMethods);
+  finally
+    Changes.Free;
+  end;
+end;
+
+procedure TRescanTests.RescanWithoutRecountDefersTotals;
+var
+  Change: TScanChange;
+begin
+  FDir.Write('a.pas', UnitWith(['A1']));
+  Assert.AreEqual(Ord(rcChanged), Ord(RescanFile(FScan, 'a.pas', Change, False)));
+  Assert.AreEqual(4, FScan.TotalMethods, 'sem recontagem os totais ficam como estavam');
+  RecountScan(FScan);
+  Assert.AreEqual(3, FScan.TotalMethods);
 end;
 
 initialization
