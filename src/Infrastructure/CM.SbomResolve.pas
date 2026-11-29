@@ -28,6 +28,8 @@ type
 
 // onde esta instalado o Delphi: a variavel BDS e, se nao existir, a instalacao mais recente do registo ('' se nenhuma)
 function DetectDelphiRoot: string;
+// a pasta comum do Delphi ($(BDSCOMMONDIR)): Publico\Documentos\Embarcadero\Studio\<versao>, onde ficam os .bpl
+function BdsCommonDir(const ADelphiRoot: string): string;
 // as variaveis de ambiente definidas no IDE (Ferramentas > Opcoes > Variaveis de ambiente), com o nome em minusculas; sem o PATH
 // (quem chama liberta o dicionario)
 function IdeEnvironmentVars(const ADelphiRoot: string): TDictionary<string, string>;
@@ -175,13 +177,17 @@ begin
   end;
 end;
 
+function BdsCommonDir(const ADelphiRoot: string): string;
+begin
+  Result := GetEnvironmentVariable('PUBLIC') + '\Documents\Embarcadero\Studio\' + ExtractFileName(ADelphiRoot);
+end;
+
 function ExpandIdeVars(const AText, ADelphiRoot, APlatform: string): string;
 begin
   Result := AText.Replace('$(BDS)', ADelphiRoot, [rfReplaceAll, rfIgnoreCase])
     .Replace('$(BDSLIB)', ADelphiRoot + '\lib', [rfReplaceAll, rfIgnoreCase])
     .Replace('$(Platform)', APlatform, [rfReplaceAll, rfIgnoreCase])
-    .Replace('$(BDSCOMMONDIR)', GetEnvironmentVariable('PUBLIC') + '\Documents\Embarcadero\Studio\' +
-      ExtractFileName(ADelphiRoot), [rfReplaceAll, rfIgnoreCase]);
+    .Replace('$(BDSCOMMONDIR)', BdsCommonDir(ADelphiRoot), [rfReplaceAll, rfIgnoreCase]);
 end;
 
 function IdeEnvironmentVars(const ADelphiRoot: string): TDictionary<string, string>;
@@ -351,8 +357,18 @@ const
     'experts', 'ibx', 'internet', 'property editors', 'soap', 'tethering', 'toolsapi', 'visualizers', 'xml', 'db',
     'websnap', 'clx');
 
-// o ficheiro e da propria Embarcadero: esta em <Delphi>\lib\ (so DCU compilados por ela) ou numa pasta conhecida de
-// <Delphi>\source\
+// uma unit das bibliotecas de terceiros que vem com o Delphi (Indy, DUnit, DUnitX, Skia, FlatBox2D), pelo nome.
+// As do Indy comecam por Id seguido de maiuscula (IdHTTP, IdGlobal); nenhuma unit da Embarcadero tem esse padrao
+function IsBundledThirdPartyUnit(const AUnitName: string): Boolean;
+begin
+  Result := ((Length(AUnitName) > 2) and AUnitName.StartsWith('Id') and CharInSet(AUnitName[3], ['A'..'Z'])) or
+    StartsText('DUnitX.', AUnitName) or StartsText('TestFramework', AUnitName) or StartsText('TestExtensions', AUnitName) or
+    StartsText('GUITestRunner', AUnitName) or StartsText('TextTestRunner', AUnitName) or
+    ContainsText(AUnitName, 'Skia') or StartsText('Box2D', AUnitName);
+end;
+
+// o ficheiro e da propria Embarcadero: esta em <Delphi>\lib\ (menos os DCU das bibliotecas de terceiros) ou numa pasta
+// conhecida de <Delphi>\source\
 function IsEmbarcaderoPath(const APath, ADelphiRoot: string): Boolean;
 var
   Rel: string;
@@ -362,8 +378,9 @@ begin
     Exit(False);
   Rel := LowerCase(Copy(TPath.GetFullPath(APath), Length(IncludeTrailingPathDelimiter(TPath.GetFullPath(ADelphiRoot))) + 1,
     MaxInt));
+  // o lib\ tem tambem os DCU das bibliotecas de terceiros que vem com o Delphi: contam como terceiros pelo nome
   if Rel.StartsWith('lib\') then
-    Exit(True);
+    Exit(not IsBundledThirdPartyUnit(TPath.GetFileNameWithoutExtension(APath)));   // APath: Rel esta em minusculas
   if not Rel.StartsWith('source\') then
     Exit(False);
   Rel := Copy(Rel, Length('source\') + 1, MaxInt);

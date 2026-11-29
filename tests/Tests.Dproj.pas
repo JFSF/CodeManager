@@ -37,6 +37,7 @@ type
     [Test] procedure NoDprojMeansEmpty;
     [Test] procedure LoadsAFileFromDisk;
     [Test] procedure ADerivedConfigurationInheritsFromItsParent;
+    [Test] procedure ADerivedConfigurationDoesNotTakeTheParentPlatformGroup;
     [Test] procedure ACycleOfParentsDoesNotHang;
     [Test] procedure APackageReadsItsOutputFolderAndSuffix;
   end;
@@ -408,6 +409,23 @@ begin
   // derivada da Debug, herda a Debug (sem mapa)
   ParseDproj(WithShipping(Sample, 'Cfg_1'), 'C:\Proj\Demo.dproj', 'Shipping', 'Win64', nil, D);
   Assert.AreEqual(0, D.MapFileMode);
+end;
+
+procedure TDprojTests.ADerivedConfigurationDoesNotTakeTheParentPlatformGroup;
+var
+  D: TDprojInfo;
+  Xml: string;
+begin
+  // o grupo da Release so para Win64 (Cfg_2_Win64): o MSBuild nao o aplica a Shipping/Win64
+  Xml := StringReplace(WithShipping(Sample, 'Cfg_2'), '  <ItemGroup>',
+    '  <PropertyGroup Condition="''$(Cfg_2_Win64)''!=''''">' + Crlf +
+    '    <DCC_MapFile>1</DCC_MapFile>' + Crlf +
+    '  </PropertyGroup>' + Crlf +
+    '  <ItemGroup>', []);
+  ParseDproj(Xml, 'C:\Proj\Demo.dproj', 'Release', 'Win64', nil, D);
+  Assert.AreEqual(1, D.MapFileMode, 'a propria Release/Win64 usa-o');
+  ParseDproj(Xml, 'C:\Proj\Demo.dproj', 'Shipping', 'Win64', nil, D);
+  Assert.AreEqual(3, D.MapFileMode, 'a derivada fica com o da Release, sem o da plataforma');
 end;
 
 procedure TDprojTests.ACycleOfParentsDoesNotHang;

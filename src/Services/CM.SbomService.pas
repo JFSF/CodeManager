@@ -38,7 +38,7 @@ const
   WarnNoDproj = 'Não se encontrou o ficheiro .dproj: a versão e os caminhos de procura ficam por preencher.';
   WarnNoDelphi = 'Não se encontrou a instalação do Delphi: as units da Embarcadero só se reconhecem pelo nome.';
   WarnNoMap = 'Não se encontrou o ficheiro .map: compila o projeto com o mapa «Detailed» para confirmar as units ligadas.';
-  WarnMapNoUnits = 'O ficheiro .map não tem units que se consigam ler: compila o projeto com o mapa «Detailed» (DCC_MapFile=3).';
+  WarnMapNoUnits = 'O ficheiro .map não tem units que se consigam ler (pode estar incompleto ou ter outro formato): volta a compilar o projeto com o mapa ligado.';
 
 function DefaultSbomGenOptions: TSbomGenOptions;
 begin
@@ -83,7 +83,13 @@ begin
   Vars := IdeEnvironmentVars(DelphiRoot);          // as variaveis do IDE (so as que o utilizador definiu)
   try
     if DelphiRoot <> '' then
+    begin
       Vars.AddOrSetValue('bds', DelphiRoot);
+      // o que os packages do IDE usam por omissao: DCC_BplOutput $(BDSCOMMONDIR)\Bpl e DllSuffix $(Auto) (37.0 -> 370)
+      // (se o utilizador definiu a sua no IDE, vale essa)
+      Vars.TryAdd('bdscommondir', BdsCommonDir(DelphiRoot));
+      Vars.TryAdd('auto', StringReplace(ExtractFileName(DelphiRoot), '.', '', [rfReplaceAll]));
+    end;
     DprojFile := FindDprojFile(ARoot, AProjectName);
     LoadDproj(DprojFile, AOptions.Config, AOptions.Platform, Vars, Dproj);
   finally
@@ -129,7 +135,7 @@ begin
       else
       begin
         MapUnits := LoadMapUnits(MapPath);
-        // um mapa so de segmentos ou de publicos (DCC_MapFile 1 ou 2) nao diz que units ficaram: usa-lo poria todas de fora
+        // um mapa sem units legiveis (incompleto, ou de outro linker) nao diz que units ficaram: usa-lo poria todas de fora
         if Length(MapUnits) > 0 then
           ApplyMapUnits(Result, MapUnits, MapPath)
         else

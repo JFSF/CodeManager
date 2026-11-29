@@ -423,9 +423,9 @@ end;
 procedure TCMCodeView.DrawScrollbars;
 begin
   if MaxScrollY > 0 then
-    FillRound(Canvas, VThumb, 4, Fade(Pal.TextFaint, IfThen(FDragV, 0.9, 0.55)));
+    FillRound(Canvas, VThumb, 4, Fade(Pal.TextFaint, IfThen(FDragV, 0.9, 0.8)));
   if MaxScrollX > 0 then
-    FillRound(Canvas, HThumb, 4, Fade(Pal.TextFaint, IfThen(FDragH, 0.9, 0.55)));
+    FillRound(Canvas, HThumb, 4, Fade(Pal.TextFaint, IfThen(FDragH, 0.9, 0.8)));
 end;
 
 procedure TCMCodeView.Paint;
@@ -678,7 +678,7 @@ begin
     ThumbH := Max(24, TrackH * Height / (Length(FRows) * IssueRowH + 8));
     ThumbR := TRectF.Create(Width - 9, 4 + (TrackH - ThumbH) * (FScrollY / MaxScroll), Width - 3,
       4 + (TrackH - ThumbH) * (FScrollY / MaxScroll) + ThumbH);
-    FillRound(Canvas, ThumbR, 3, Fade(Pal.TextFaint, 0.55));
+    FillRound(Canvas, ThumbR, 3, Fade(Pal.TextFaint, 0.8));
   end;
 end;
 

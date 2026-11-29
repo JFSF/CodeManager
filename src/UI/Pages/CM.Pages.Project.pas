@@ -213,10 +213,10 @@ begin
   FWatchSwitch.Text := Tr('Acompanhar alterações na pasta do projeto');
   FWatchSwitch.OnChange := WatchSwitchChanged;
   Sub := TCMLabel.Make(Card, Tr('Em branco = predefinidas. Analisa .pas, .dpr e .dpk. Com pasta e plano, o Mapa mostra o que falta e o que sobra.'),
-    11.5, False, lcFaint, True);
+    11.5, False, lcFaint);           // uma frase: na letra da interface, nao na monoespacada
   Sub.Align := TAlignLayout.Top;
   Sub.Wrap := True;                  // em alemao a frase ocupa duas linhas
-  Sub.Height := 34;
+  Sub.Height := Ceil(34 * TextScale);
   Sub.Margins.Top := 10;
   FNameIn.OnChangeText := FieldChanged;
   FRootIn.OnChangeText := FieldChanged;
@@ -234,7 +234,7 @@ begin
   Sub := TCMLabel.Make(Card, Tr('Cada utilizador decide se o usa. O endereço e o token ficam nos teus dados;') + sLineBreak +
     Tr('o token é cifrado e só funciona neste computador e nesta conta do Windows.'), 11.5, False, lcFaint);
   Sub.Align := TAlignLayout.Top;
-  Sub.Height := 36;
+  Sub.Height := Ceil(36 * TextScale);
   Sub.Margins.Top := 4;
   FSonarSwitch := TCMSwitch.Create(Self);
   FSonarSwitch.Parent := Card;

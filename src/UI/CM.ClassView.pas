@@ -44,6 +44,7 @@ type
     function RowAt(Y: Single): Integer;
     function ColumnAt(X: Single): Integer;
     function NameWidth: Single;
+    function FileWidth: Single;
   protected
     procedure Paint; override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Single); override;
@@ -73,7 +74,6 @@ const
   DepthW = 92;
   ChildW = 70;
   MethW = 80;
-  FileW = 230;
   Indent = 14;
 
 function ChildrenText(AChildren: Integer): string;
@@ -128,7 +128,14 @@ end;
 
 function TCMClassList.NameWidth: Single;
 begin
-  Result := Max(120, Width - 16 - DepthW - ChildW - MethW - FileW - 20);
+  // o espaco que sobra reparte-se entre o nome e o ficheiro (com o ficheiro fixo, os caminhos ficavam cortados e a
+  // coluna do nome quase vazia)
+  Result := Max(140, (Width - 16 - DepthW - ChildW - MethW - 20) * 0.5);
+end;
+
+function TCMClassList.FileWidth: Single;
+begin
+  Result := Max(120, Width - 16 - DepthW - ChildW - MethW - 20 - NameWidth);
 end;
 
 function TCMClassList.MaxScroll: Single;
@@ -201,7 +208,7 @@ begin
   X := X + ChildW;
   Head(3, X, MethW - 10, TTextAlign.Trailing);
   X := X + MethW;
-  Head(4, X + 10, FileW - 10, TTextAlign.Leading);
+  Head(4, X + 10, FileWidth - 10, TTextAlign.Leading);
   FillRound(Canvas, TRectF.Create(8, HeadH - 1, Width - 8, HeadH), 0, Pal.Border);
 
   if Length(FRows) = 0 then
@@ -225,10 +232,10 @@ begin
     W := NameW - Row.Indent * Indent;
     if Row.KindText <> '' then
     begin
-      TagR := TRectF.Create(Left, R.CenterPoint.Y - 8, Left + MeasureText(Row.KindText, 9.5, UiFont, [TFontStyle.fsBold]) + 12,
+      TagR := TRectF.Create(Left, R.CenterPoint.Y - 8, Left + MeasureText(Row.KindText, 10.5, UiFont, [TFontStyle.fsBold]) + 12,
         R.CenterPoint.Y + 8);
       StrokeRound(Canvas, TagR, 8, Pal.TextFaint, 1);
-      DrawTextRect(Canvas, TagR, Row.KindText, Pal.TextFaint, 9.5, UiFont, [TFontStyle.fsBold], TTextAlign.Center);
+      DrawTextRect(Canvas, TagR, Row.KindText, Pal.TextFaint, 10.5, UiFont, [TFontStyle.fsBold], TTextAlign.Center);
       Left := TagR.Right + 6;
       W := W - (TagR.Width + 6);
     end;
@@ -246,7 +253,7 @@ begin
     DrawTextRect(Canvas, TRectF.Create(X, R.Top, X + MethW - 10, R.Bottom), IntToStr(Row.Methods), Pal.TextDim, 11.5, MonoFont,
       [], TTextAlign.Trailing);
     X := X + MethW;
-    DrawTextRect(Canvas, TRectF.Create(X + 10, R.Top, X + FileW, R.Bottom), FitText(Canvas, Row.FileText, FileW - 10),
+    DrawTextRect(Canvas, TRectF.Create(X + 10, R.Top, X + FileWidth, R.Bottom), FitText(Canvas, Row.FileText, FileWidth - 10),
       Pal.TextFaint, 11, MonoFont);
   end;
   if MaxScroll > 0 then
@@ -255,7 +262,7 @@ begin
     ThumbH := Max(24, TrackH * (Height - HeadH) / (Length(FRows) * RowH + 8));
     ThumbR := TRectF.Create(Width - 9, HeadH + 4 + (TrackH - ThumbH) * (FScrollY / MaxScroll), Width - 3,
       HeadH + 4 + (TrackH - ThumbH) * (FScrollY / MaxScroll) + ThumbH);
-    FillRound(Canvas, ThumbR, 3, Fade(Pal.TextFaint, 0.55));
+    FillRound(Canvas, ThumbR, 3, Fade(Pal.TextFaint, 0.8));
   end;
 end;
 

@@ -277,7 +277,7 @@ begin
     end;
     Root.AddPair('dependsOn', RootDeps);
     Result.Add(Root);
-    // por ordem do nome: o dicionario nao tem ordem e o mesmo projecto deve dar sempre o mesmo ficheiro
+    // por ordem do nome: o dicionario nao tem ordem, e assim dois SBOM do mesmo projecto so diferem no numero de serie e na data
     Keys := Deps.Keys.ToArray;
     TArray.Sort<string>(Keys);
     for Key in Keys do

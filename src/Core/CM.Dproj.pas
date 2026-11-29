@@ -250,13 +250,14 @@ begin
     begin
       Flags.Add(LowerCase(CfgKey), True);
       Flags.Add(LowerCase(CfgKey) + '_' + LowerCase(Plat), True);
-      // uma configuracao derivada (Cfg_3 de Release) herda os grupos da mae, e esta os da sua, ate a Base; para num ciclo
+      // uma configuracao derivada (Cfg_3 de Release) herda os grupos da mae, e esta os da sua, ate a Base; para num ciclo.
+      // So a chave da mae: o MSBuild nunca liga o grupo da plataforma dela (Cfg_2_Win64), porque o cabecalho desse grupo
+      // vem antes do da derivada, que e quem liga Cfg_2
       Key := LowerCase(CfgKey);
       Depth := 0;
       while Parents.TryGetValue(Key, Parent) and (Parent <> '') and (Parent <> 'base') and (Depth < 32) and
             Flags.TryAdd(Parent, True) do
       begin
-        Flags.TryAdd(Parent + '_' + LowerCase(Plat), True);
         Key := Parent;
         Inc(Depth);
       end;

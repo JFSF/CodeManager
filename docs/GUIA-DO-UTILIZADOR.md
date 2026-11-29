@@ -368,7 +368,8 @@ O CodeManager **não compila** nada. Parte do código-fonte:
    fica com o ficheiro e o **SHA-256**; uma biblioteca copiada para a pasta do projeto (`libs\`, `modules\`) conta como
    terceiros, não como código do projeto. Só conta como **Embarcadero** o que está no `lib\` do Delphi ou nas pastas
    dela em `source\` (`rtl`, `vcl`, `fmx`, `data`, `soap`, `xml`, `internet`...). O resto da instalação é de terceiros:
-   o DUnit, o DUnitX, o Indy, o Skia e o FlatBox2D (vêm com o Delphi, mas têm licença própria) e qualquer biblioteca
+   o DUnit, o DUnitX, o Indy, o Skia e o FlatBox2D (vêm com o Delphi, mas têm licença própria; no `lib\`, os seus DCU
+   reconhecem-se pelo nome) e qualquer biblioteca
    que lá se ponha (`source\MinhaLib`, `Extras\`).
 4. Se a configuração **deriva de outra** (no IDE, uma configuração criada a partir da `Release`), herda dela os
    caminhos, o mapa e a versão, como faz o compilador.
@@ -407,9 +408,10 @@ A deteção é uma ajuda e não um parecer jurídico: confirma sempre a licença
 Sem compilar, a lista pode incluir units que não chegam ao executável e não tem as que as bibliotecas usam entre si. Um
 **mapa detalhado** resolve isso: compila o projeto uma vez com **Projeto › Opções › Compilador Delphi › Ligação ›
 Ficheiro de mapa: Detalhado** (ou `DCC_MapFile=3`). O CodeManager procura-o em `DCC_ExeOutput\<nome>.map` (ou na pasta da
-plataforma e da configuração); num **package**, primeiro ao lado do `.bpl` (`DCC_BplOutput\<nome><sufixo>.map`). Um mapa
-só de segmentos ou de símbolos públicos (`DCC_MapFile` 1 ou 2) não diz que units ficaram ligadas: não se usa e aparece
-um aviso. Com o mapa detalhado, o SBOM:
+plataforma e da configuração); num **package**, primeiro ao lado do `.bpl` (`DCC_BplOutput\<nome><sufixo>.map`, incluindo
+os valores por omissão do IDE, `$(BDSCOMMONDIR)\Bpl` e o sufixo `$(Auto)`). Os mapas de segmentos e de símbolos públicos
+(`DCC_MapFile` 1 ou 2) também servem: listam as units ligadas. Um `.map` em que não se acha nenhuma unit (cortado ou de
+outro formato) não se usa e aparece um aviso. Com o mapa, o SBOM:
 
 - **confirma** as units realmente ligadas ao executável (a evidência passa a *Mapa de ligação*);
 - **acrescenta** as units que ninguém nomeia no código (o que a RTL e as bibliotecas usam entre si);
@@ -428,12 +430,13 @@ um aviso. Com o mapa detalhado, o SBOM:
 
 - **CycloneDX (JSON)** — CycloneDX 1.6 (`.cdx.json`).
 - **SPDX (JSON)** — SPDX 2.3 (`.spdx.json`).
-
-Os dois levam o **copyright** do projeto (o `LegalCopyright` das informações de versão), quando existe, e saem sempre
-na mesma ordem: o mesmo projeto dá o mesmo ficheiro, o que facilita comparar versões.
 - **Relatório HTML** — uma página autónoma com o resumo, os pontos de atenção e todos os componentes (tabela ordenável e
   filtro), **nos quatro idiomas** com um seletor na própria página.
 - **Markdown** — o mesmo relatório em texto.
+
+Os ficheiros CycloneDX e SPDX levam o **copyright** do projeto (o `LegalCopyright` das informações de versão), quando
+existe, e saem sempre pela mesma ordem: dois SBOM do mesmo projeto só diferem no número de série e na data, o que
+facilita compará-los.
 
 ![Relatório HTML da SBOM](images/22-sbom-relatorio.png)
 

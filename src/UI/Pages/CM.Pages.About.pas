@@ -174,6 +174,8 @@ end;
 
 procedure TAboutPage.FitCards;
 begin
+  // num ecra largo os valores ficavam a ~1100 px das etiquetas: o bloco nao passa de 640
+  FInfo.Margins.Right := Max(0, FCards[1].Width - FCards[1].Padding.Left - FCards[1].Padding.Right - 640);
   FLinks.Relayout;
   FCards[2].Height := 18 + 18 + 28 + 12 + FLinks.Height + 8;
   FBody.Height := FCards[0].Height + FCards[1].Height + FCards[2].Height + FCards[3].Height + 4 * 16 + 8;

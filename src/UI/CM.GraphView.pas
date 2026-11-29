@@ -88,7 +88,7 @@ type
 implementation
 
 uses
-  CM.Lang;
+  CM.Lang, CM.Colors;
 
 const
   ColW = 300;
@@ -175,10 +175,34 @@ begin
   Result := ColorOfLayer(FLayers[AIndex]);
 end;
 
+var
+  GLightTones: TDictionary<TAlphaColor, TAlphaColor>;   // cor da camada -> a mesma, escurecida para o tema claro
+
+// a paleta das camadas foi afinada para o fundo escuro; no claro cada cor escurece (mesmo tom) ate ter 3:1 sobre branco
+function LightTone(AColor: TAlphaColor): TAlphaColor;
+var
+  H, S, L: Double;
+begin
+  if GLightTones = nil then
+    GLightTones := TDictionary<TAlphaColor, TAlphaColor>.Create;
+  if GLightTones.TryGetValue(AColor, Result) then
+    Exit;
+  Result := AColor;
+  ColorToHsl(AColor, H, S, L);
+  while (ContrastRatio(Result, $FFFFFFFF) < 3) and (L > 0.1) do
+  begin
+    L := L - 0.02;
+    Result := HslToColor(H, S, L);
+  end;
+  GLightTones.Add(AColor, Result);
+end;
+
 function TCMGraphView.ColorOfLayer(const ALayer: string): TAlphaColor;
 begin
   if not FLayerColors.TryGetValue(ALayer, Result) then
-    Result := Pal.TextFaint;
+    Exit(Pal.TextFaint);
+  if ThemeMode = tmLight then
+    Result := LightTone(Result);
 end;
 
 procedure TCMGraphView.SetSimplify(const Value: Boolean);
@@ -415,7 +439,7 @@ begin
       Thick := 1.6;
     end
     else
-      Col := Fade(Pal.TextFaint, 0.32);
+      Col := Fade(Pal.TextFaint, 0.45);
     FPath.Clear;
     FPath.MoveTo(P0);
     FPath.CurveTo(P1, P2, P3);
@@ -464,7 +488,7 @@ begin
     if (Length(FMatch) > 0) and not FMatch[I] then
       Dim := True;
     if Dim then
-      Alpha := 0.3
+      Alpha := 0.45                    // secundario, mas ainda se le o nome
     else
       Alpha := 1;
 
@@ -547,6 +571,13 @@ begin
   DrawEdges(View);
   DrawNodes(View);
   DrawLegend;
+  if IsFocused then
+  begin
+    // as teclas estao a ir para o mapa: um contorno discreto (para dentro, senao o recorte comia-o)
+    View := LocalRect;
+    View.Inflate(-1, -1);
+    StrokeRound(Canvas, View, 6, Fade(Pal.Accent, 0.6), 1.5);
+  end;
 end;
 
 { rato }
@@ -556,8 +587,6 @@ begin
   inherited;
   if Button <> TMouseButton.mbLeft then
     Exit;
-  if not IsFocused then
-    SetFocus;
   FDown := True;
   FMoved := False;
   FDownX := X;
@@ -717,5 +746,10 @@ begin
   inherited;
   Repaint;
 end;
+
+initialization
+
+finalization
+  GLightTones.Free;
 
 end.

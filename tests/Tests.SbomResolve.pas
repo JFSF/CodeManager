@@ -26,6 +26,7 @@ type
     [Test] procedure OldNamesWithoutNamespaceUseTheScopes;
     [Test] procedure LibrariesShippedWithDelphiStayThirdParty;
     [Test] procedure OnlyEmbarcaderoFoldersInsideTheInstallCount;
+    [Test] procedure BundledThirdPartyDcusInLibStayThirdParty;
     [Test] procedure ThirdPartyIsFoundInTheProjectSearchPaths;
     [Test] procedure PasIsPreferredOverDcu;
     [Test] procedure DcuIsTheFallback;
@@ -186,6 +187,22 @@ begin
   Assert.AreEqual(Ord(soRtl), Ord(FSbom.Find('Data.DB').Origin), 'o lib\ do Delphi');
   Assert.AreEqual(Ord(soRtl), Ord(FSbom.Find('DesignEditors').Origin), 'uma pasta conhecida com espaco no nome');
   Assert.AreEqual(Ord(soRtl), Ord(FSbom.Find('System.SysUtils').Origin), 'source\rtl');
+end;
+
+procedure TSbomResolveTests.BundledThirdPartyDcusInLibStayThirdParty;
+begin
+  // o lib\ tem os DCU do Indy e do DUnitX ao lado dos da Embarcadero
+  FDir.Write('delphi/lib/win64/release/IdHL7.dcu', 'dcu');
+  FDir.Write('delphi/lib/win64/release/TestFrameworkExtension.dcu', 'dcu');
+  FDir.Write('delphi/lib/win64/release/Idioma.Embarcadero.dcu', 'dcu');
+  FOptions.SearchPaths := [FDir.Full('delphi/lib/win64/release')];
+  Add('IdHL7', soRtl);
+  Add('TestFrameworkExtension', soRtl);
+  Add('Idioma.Embarcadero', soThirdParty);
+  ResolveSbom(FSbom, FOptions);
+  Assert.AreEqual(Ord(soThirdParty), Ord(FSbom.Find('IdHL7').Origin), 'Indy');
+  Assert.AreEqual(Ord(soThirdParty), Ord(FSbom.Find('TestFrameworkExtension').Origin), 'DUnit');
+  Assert.AreEqual(Ord(soRtl), Ord(FSbom.Find('Idioma.Embarcadero').Origin), '"Id" seguido de minuscula nao e do Indy');
 end;
 
 procedure TSbomResolveTests.ThirdPartyIsFoundInTheProjectSearchPaths;

@@ -17,11 +17,27 @@ Todas as alterações relevantes ficam registadas aqui. O formato segue o
   escreve `version`, `licenses` e a ligação do projeto, e o SPDX `versionInfo` e `licenseDeclared`.
 - **SBOM em CycloneDX 1.6:** o formato passa de 1.5 a **1.6**, a versão mínima que a BSI TR-03183-2 v2.1.0 aceita
   (acompanha o DX.Comply 2.x). Os dois formatos levam o **copyright** do projeto (`LegalCopyright`), e as dependências
-  do CycloneDX saem por ordem, para o mesmo projeto dar sempre o mesmo ficheiro.
+  do CycloneDX saem por ordem: dois SBOM do mesmo projeto só diferem no número de série e na data.
 - **Grafo:** navegação pelo **teclado** (setas, `+`/`−`, `0` para ajustar, `Esc`, `Enter` para abrir) e **Shift + roda**
   para deslocar na horizontal; muito afastado, o nome de cada unit dá lugar a uma barra que se desvanece (ideias do
   DelphiNodeEditor).
 - **Chart4D 1.3.0:** o projeto usa a 1.3.0 quando está instalada e continua a compilar com a 1.2.0.
+- **Conforto visual:**
+  - **Contraste:** no tema claro, as marcas Compila e Sonar, a estrela e as cores das camadas do grafo chegam a 4,5:1
+    (texto) ou 3:1 (formas); no escuro, o texto secundário também se lê sobre os fundos realçados. As caixas de texto e
+    as barras de deslocamento têm um contorno visível, e as cores de destaque escolhidas no Aspeto leem-se também nos
+    fundos secundários.
+  - **Painel:** o texto dos eixos e das legendas passa de ~10,8 para ~12 px e segue a escala do Aspeto; os números dos
+    cartões encolhem para caber; as medidas do mesmo tipo usam a mesma cor; as distribuições mostram o número em cada
+    barra; nomes compridos cortam-se; o histograma usa limites redondos (0, 10, 20...); no tema escuro, a dica dos
+    gráficos (uma caixa branca ilegível) passa para a dica da aplicação.
+  - **Janela:** numa janela baixa a barra lateral fica só com os ícones (o nome vai para a dica), em vez de esconder os
+    últimos; o cabeçalho e os textos da página Projeto acompanham a escala do texto; a compilação Debug também se adapta
+    à escala do Windows.
+  - **Listas:** as etiquetas (EXTRA, ALTERADO, interface...) passam de 9,5 para 10,5 px; a assinatura dos métodos já não
+    repete `function`/`procedure`; na página Classes, o espaço reparte-se entre o nome e o ficheiro, que já não se corta.
+  - **Outros:** o ícone das Classes deixa de ser igual ao do Grafo; o grafo mostra quando tem o foco do teclado e os nós
+    esbatidos leem-se melhor; na página Acerca os valores ficam perto das etiquetas.
 
 ### Correções
 
@@ -29,8 +45,9 @@ Todas as alterações relevantes ficam registadas aqui. O formato segue o
   biblioteca posta em `source\` ou nos `Extras\` da instalação passa a ser de terceiros (regra do DX.Comply).
 - **SBOM, configurações derivadas:** uma configuração criada a partir de outra (`CfgParent`) herda os caminhos, o mapa e
   a versão da mãe, como no compilador.
-- **SBOM, ficheiro `.map`:** num package procura-se ao lado do `.bpl` e com o sufixo (`DCC_BplOutput`, `DllSuffix`); um
-  mapa sem units legíveis (`DCC_MapFile` 1 ou 2) já não põe todos os componentes «fora do mapa» e dá um aviso; a leitura
+- **SBOM, ficheiro `.map`:** num package procura-se ao lado do `.bpl` e com o sufixo (`DCC_BplOutput`, `DllSuffix`,
+  também com os valores por omissão do IDE `$(BDSCOMMONDIR)\Bpl` e `$(Auto)`); um mapa sem units legíveis (cortado ou de
+  outro formato) já não põe todos os componentes «fora do mapa» e dá um aviso; a leitura
   de mapas grandes é mais rápida (as expressões regulares compilam-se uma vez).
 - **Grafo:** a curva de um ciclo podia desaparecer quando muito aproximada junto à margem esquerda.
 

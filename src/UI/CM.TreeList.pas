@@ -942,10 +942,10 @@ function TCMTreeList.DrawTag(ARight, ACenterY: Single; const AText: string; ACol
 var
   R: TRectF;
 begin
-  Result := MeasureText(AText, 9.5, MonoFont, [TFontStyle.fsBold]) + 14;
+  Result := MeasureText(AText, 10.5, MonoFont, [TFontStyle.fsBold]) + 14;
   R := TRectF.Create(ARight - Result, ACenterY - 9, ARight, ACenterY + 9);
   StrokeRound(Canvas, R, 9, AColor, 1);
-  DrawTextRect(Canvas, R, AText, AColor, 9.5, MonoFont, [TFontStyle.fsBold], TTextAlign.Center);
+  DrawTextRect(Canvas, R, AText, AColor, 10.5, MonoFont, [TFontStyle.fsBold], TTextAlign.Center);
 end;
 
 // dica de um ficheiro que mudou desde a revisao (calculada uma vez e guardada)
@@ -1235,7 +1235,7 @@ procedure TCMTreeList.DrawScrollbar;
 begin
   if MaxScroll <= 0 then
     Exit;
-  FillRound(Canvas, ThumbRect, 4, Fade(Pal.TextFaint, IfThen(FDragThumb, 0.9, 0.55)));
+  FillRound(Canvas, ThumbRect, 4, Fade(Pal.TextFaint, IfThen(FDragThumb, 0.9, 0.8)));
 end;
 
 procedure TCMTreeList.DrawFlag(const ARect: TRectF; const ALabel: string; AChecked: Boolean;
@@ -1554,7 +1554,11 @@ begin
   if TagW > 0 then
     NR.Right := NR.Right - TagW - 10;
   SetFont(12, MonoFont, SigStyle);
-  Sig := FitText(Canvas, M.Sig, NR.Width);
+  // a coluna do tipo ja diz function/procedure: nao se repete no inicio da assinatura
+  Sig := M.Sig;
+  if StartsText(M.Kind + ' ', Sig) then
+    Delete(Sig, 1, Length(M.Kind) + 1);
+  Sig := FitText(Canvas, Sig, NR.Width);
   DrawTextRect(Canvas, NR, Sig, SigColor, 12, MonoFont, SigStyle);
   if Done and (FMode = lmChecklist) then
   begin

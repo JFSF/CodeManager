@@ -31,12 +31,13 @@ const
     Bg: $FFF6F7F4; Surface: $FFFFFFFF; Surface2: $FFEEF0EB; Border: $FFDCDED7; BorderStrong: $FFC4C7BE;
     Text: $FF1B1E1A; TextDim: $FF565B52; TextFaint: $FF676C62;
     Accent: $FF23705F; AccentStrong: $FF17493D; AccentSoft: $FFE3EDE9; OnAccent: $FFFFFFFF;
-    Star: $FFB8860B; Pending: $FF8A6500; DoneStrike: $FF6A6F65; FlagCompila: $FF2F6FED;
-    FlagSonar: $FF8B5CF6; Danger: $FFB8452F; Hover: $FFEEF0EB);
+    // Star, FlagCompila e FlagSonar escurecidos para chegar a 4,5:1 (texto pequeno) nas superficies claras
+    Star: $FFA47708; Pending: $FF8A6500; DoneStrike: $FF6A6F65; FlagCompila: $FF2160D8;
+    FlagSonar: $FF6D28D9; Danger: $FFB8452F; Hover: $FFEEF0EB);
 
   DarkPalette: TPalette = (
     Bg: $FF14171A; Surface: $FF1B1F22; Surface2: $FF202426; Border: $FF2C3134; BorderStrong: $FF3D4448;
-    Text: $FFE9EBE6; TextDim: $FF9AA09A; TextFaint: $FF8A908B;
+    Text: $FFE9EBE6; TextDim: $FF9AA09A; TextFaint: $FF959B96;   // TextFaint: 4,5:1 tambem sobre AccentSoft
     Accent: $FF4FB89B; AccentStrong: $FF7FD6BC; AccentSoft: $FF1E2F2B; OnAccent: $FF0E1513;
     Star: $FFE0B23C; Pending: $FFD7A53A; DoneStrike: $FF858B86; FlagCompila: $FF6FA8FF;
     FlagSonar: $FFC9A6FF; Danger: $FFE0705A; Hover: $FF202426);
@@ -153,7 +154,7 @@ const
     { icPalette } 'M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10c1.38 0 2.5-1.12 2.5-2.5 0-.61-.23-1.2-.64-1.67-.08-.1-.13-.21-.13-.33 0-.28.22-.5.5-.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 8 6.5 8 8 8.67 8 9.5 7.33 11 6.5 11zm3-4C8.67 7 8 6.33 8 5.5S8.67 4 9.5 4s1.5.67 1.5 1.5S10.33 7 9.5 7zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 4 14.5 4s1.5.67 1.5 1.5S15.33 7 14.5 7zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 8 17.5 8s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z',
     { icInfo } 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z',
     { icBox } 'M20 2H4c-1 0-2 .9-2 2v3.01c0 .72.43 1.34 1 1.69V20c0 1.1 1.1 2 2 2h14c.9 0 2-.9 2-2V8.7c.57-.35 1-.97 1-1.69V4c0-1.1-1-2-2-2zm-5 12H9v-2h6v2zm5-7H4V4h16v3z',
-    { icClasses } 'M22 11V3h-7v3H9V3H2v8h7V8h2v10h4v3h7v-8h-7v3h-2V8h2v3z'
+    { icClasses } 'M12 2l-5.5 9h11L12 2zm5.5 11c-2.49 0-4.5 2.01-4.5 4.5s2.01 4.5 4.5 4.5 4.5-2.01 4.5-4.5-2.01-4.5-4.5-4.5zM3 21.5h8v-8H3v8z'
   );
 
 function Pal: TPalette;
@@ -337,14 +338,15 @@ var
 begin
   GLight := LightPalette;
   GDark := DarkPalette;
-  if GAppearance.Accent = 0 then
+  // a cor original (escolhida a zero ou pela primeira amostra) usa as cores afinadas de cada paleta
+  if (GAppearance.Accent = 0) or (GAppearance.Accent = AccentPresetColors[0]) then
     Exit;
-  D := DeriveAccent(GAppearance.Accent, False, LightPalette.Surface);
+  D := DeriveAccent(GAppearance.Accent, False, LightPalette.Surface, LightPalette.Surface2);
   GLight.Accent := D.Accent;
   GLight.AccentStrong := D.Strong;
   GLight.AccentSoft := D.Soft;
   GLight.OnAccent := D.OnAccent;
-  D := DeriveAccent(GAppearance.Accent, True, DarkPalette.Surface);
+  D := DeriveAccent(GAppearance.Accent, True, DarkPalette.Surface, DarkPalette.Surface2);
   GDark.Accent := D.Accent;
   GDark.AccentStrong := D.Strong;
   GDark.AccentSoft := D.Soft;

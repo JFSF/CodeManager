@@ -233,10 +233,10 @@ end;
 
 const
   HtmlCss =
-    ':root{--bg:#f6f7f4;--surface:#fff;--surface2:#eef0eb;--border:#dcded7;--text:#1b1d1a;--dim:#5a5f58;--faint:#8b908a;' +
+    ':root{--bg:#f6f7f4;--surface:#fff;--surface2:#eef0eb;--border:#dcded7;--text:#1b1d1a;--dim:#5a5f58;--faint:#676c62;' +
     '--accent:#216b59;--accent2:#e0ece8;--danger:#c5523d;--blue:#3f7fe0}' +
     '@media(prefers-color-scheme:dark){:root{--bg:#121514;--surface:#1a1e1d;--surface2:#222726;--border:#2e3433;' +
-    '--text:#e8ebe8;--dim:#a3aaa5;--faint:#6f7772;--accent:#4fb89b;--accent2:#1e2f2b;--danger:#e0705a;--blue:#6fa8ff}}' +
+    '--text:#e8ebe8;--dim:#a3aaa5;--faint:#8a908b;--accent:#4fb89b;--accent2:#1e2f2b;--danger:#e0705a;--blue:#6fa8ff}}' +
     '*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI",system-ui,sans-serif}' +
     '.wrap{max-width:1280px;margin:0 auto;padding:28px 24px 60px}h1{margin:0 0 4px;font-size:26px}' +
     'h2{margin:34px 0 12px;font-size:18px}.sub{color:var(--dim);margin:0 0 20px}' +
