@@ -83,12 +83,16 @@ function ScanProject(const ARoot: string; const AExclude: TArray<string>;
 // volta a analisar um so ficheiro (caminho relativo com '/') e actualiza AScan: junta, altera ou
 // retira a unit conforme o estado no disco. Nao e thread-safe (usa as regex partilhadas do modulo).
 function RescanFile(AScan: TProjectScan; const ARelPath: string): TRescanKind; overload;
-function RescanFile(AScan: TProjectScan; const ARelPath: string; out AChange: TScanChange): TRescanKind; overload;
+// ARecount = False adia o RecountScan: num lote de ficheiros, chamar RecountScan uma vez no fim
+function RescanFile(AScan: TProjectScan; const ARelPath: string; out AChange: TScanChange;
+  ARecount: Boolean = True): TRescanKind; overload;
 // compara os ficheiros no disco com as units da analise e junta/retira as que faltam ou sobram
 // (pastas criadas, renomeadas ou apagadas); acrescenta a AChanges o que mudou
 procedure ReconcileScan(AScan: TProjectScan; AChanges: TList<TScanChange>);
 // o caminho relativo passa por uma pasta ignorada?
 function IsPathExcluded(AScan: TProjectScan; const ARelPath: string): Boolean;
+// o nome (de uma so pasta) esta na lista de ignoradas? (sem distinguir maiusculas)
+function IsExcludedDir(const AName: string; const AExclude: TArray<string>): Boolean;
 function ExtractMethods(const AFilePath: string): TArray<TMethodInfo>; overload;
 // o mesmo, e devolve tambem as classes que a unit declara
 function ExtractMethods(const AFilePath: string; out AClasses: TArray<TClassInfo>): TArray<TMethodInfo>; overload;
@@ -1041,7 +1045,8 @@ begin
   Result := -1;
 end;
 
-function RescanFile(AScan: TProjectScan; const ARelPath: string; out AChange: TScanChange): TRescanKind; overload;
+function RescanFile(AScan: TProjectScan; const ARelPath: string; out AChange: TScanChange;
+  ARecount: Boolean): TRescanKind; overload;
 var
   Idx, Pos, I, J: Integer;
   Full: string;
@@ -1117,7 +1122,7 @@ begin
     Result := rcRemoved;
   end;
   AChange.Kind := Result;
-  if Result <> rcNone then
+  if ARecount and (Result <> rcNone) then
     RecountScan(AScan);
 end;
 
@@ -1131,14 +1136,17 @@ end;
 procedure ReconcileScan(AScan: TProjectScan; AChanges: TList<TScanChange>);
 var
   OnDisk: TStringList;
-  Known: THashSet<string>;
+  Known, InScan: THashSet<string>;
   Stale: TList<string>;
   U: TUnitInfo;
   Rel: string;
   Change: TScanChange;
+  Before: Integer;
 begin
+  Before := AChanges.Count;
   OnDisk := TStringList.Create;
   Known := THashSet<string>.Create;
+  InScan := THashSet<string>.Create;
   Stale := TList<string>.Create;
   try
     CollectFiles(AScan.Root, '', AScan.ExcludeDirs, OnDisk);
@@ -1148,14 +1156,20 @@ begin
       if not Known.Contains(LowerCase(U.Path)) then
         Stale.Add(U.Path);
     for Rel in Stale do
-      if RescanFile(AScan, Rel, Change) <> rcNone then
+      if RescanFile(AScan, Rel, Change, False) <> rcNone then
         AChanges.Add(Change);
+    // conjunto em vez de FindUnitIndex por ficheiro (O(n^2)); os ficheiros do disco sao unicos
+    for U in AScan.Units do
+      InScan.Add(LowerCase(U.Path));
     for Rel in OnDisk do
-      if FindUnitIndex(AScan, Rel) < 0 then
-        if RescanFile(AScan, Rel, Change) <> rcNone then
+      if not InScan.Contains(LowerCase(Rel)) then
+        if RescanFile(AScan, Rel, Change, False) <> rcNone then
           AChanges.Add(Change);
+    if AChanges.Count > Before then
+      RecountScan(AScan);
   finally
     Stale.Free;
+    InScan.Free;
     Known.Free;
     OnDisk.Free;
   end;

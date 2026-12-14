@@ -7,7 +7,8 @@
 interface
 
 uses
-  System.SysUtils, System.Generics.Collections, DUnitX.TestFramework, CM.Analyzer, CM.Store, CM.Stats, Tests.Helpers;
+  System.SysUtils, System.Generics.Collections, DUnitX.TestFramework, CM.Analyzer, CM.Store, CM.Stats, CM.GitReview,
+  Tests.Helpers;
 
 type
   [TestFixture]
@@ -46,6 +47,9 @@ type
     [Test] procedure BackfillGivesTheCommitOfTheCompletionTime;
     [Test] procedure BackfillSkipsFilesWithoutTimeOrAlreadyKnown;
     [Test] procedure RevisionRoundTripsThroughJson;
+    [Test] procedure SnapKeepsOnlyReviewedFilesWithCommitOrTime;
+    [Test] procedure TimelineIsOnlyNeededForOldReviews;
+    [Test] procedure ApplyBackfillSkipsFilesChangedMeanwhile;
   end;
 
 implementation
@@ -469,6 +473,76 @@ begin
   end;
   S.Rev := '';
   Assert.AreEqual('{"a.pas":{"done":true}}', FState.ToJSONString, 'sem commit, o formato de sempre');
+end;
+
+procedure TReviewRulesTests.SnapKeepsOnlyReviewedFilesWithCommitOrTime;
+var
+  Scan: TProjectScan;
+  A, B, C, D: TUnitInfo;
+  Snaps: TArray<TReviewSnap>;
+begin
+  A := MakeUnitInfo('a.pas', 'Raiz', [Meth('One')]);
+  B := MakeUnitInfo('b.pas', 'Raiz', [Meth('Two')]);
+  C := MakeUnitInfo('c.pas', 'Raiz', [Meth('Three')]);
+  D := MakeUnitInfo('d.pas', 'Raiz', [Meth('Four')]);
+  Scan := NewScan(1, [A, B, C, D]);
+  try
+    SetMethodReview(A, FState.Rec('a.pas'), 'One', rsDone);
+    FState.Rec('a.pas').Rev := 'h1';
+    SetMethodReview(B, FState.Rec('b.pas'), 'Two', rsInReview);    // sem commit nem hora
+    FState.Rec('c.pas').Rev := 'h1';                                // tem commit mas esta por rever
+    SetMethodReview(D, FState.Rec('d.pas'), 'Four', rsDone);
+    FState.Rec('d.pas').Ts := 5000;                                 // revisao antiga: so a hora
+    Snaps := SnapReviews(Scan, FState);
+    Assert.AreEqual<NativeInt>(2, Length(Snaps));
+    Assert.AreEqual('a.pas', Snaps[0].Path);
+    Assert.AreEqual('h1', Snaps[0].Rev);
+    Assert.AreEqual('d.pas', Snaps[1].Path);
+    Assert.AreEqual('', Snaps[1].Rev);
+    Assert.AreEqual<Int64>(5000, Snaps[1].Ts);
+  finally
+    Scan.Free;
+  end;
+end;
+
+procedure TReviewRulesTests.TimelineIsOnlyNeededForOldReviews;
+var
+  Scan: TProjectScan;
+  A: TUnitInfo;
+begin
+  A := MakeUnitInfo('a.pas', 'Raiz', [Meth('One')]);
+  Scan := NewScan(1, [A]);
+  try
+    Assert.IsFalse(NeedsTimeline(SnapReviews(Scan, FState)), 'nada revisto');
+    SetMethodReview(A, FState.Rec('a.pas'), 'One', rsDone);
+    FState.Rec('a.pas').Ts := 5000;
+    FState.Rec('a.pas').Rev := '';
+    Assert.IsTrue(NeedsTimeline(SnapReviews(Scan, FState)), 'revisao antiga sem commit');
+    FState.Rec('a.pas').Rev := 'h1';
+    Assert.IsFalse(NeedsTimeline(SnapReviews(Scan, FState)), 'todas ja tem commit: sem "git log"');
+  finally
+    Scan.Free;
+  end;
+end;
+
+procedure TReviewRulesTests.ApplyBackfillSkipsFilesChangedMeanwhile;
+var
+  B: TArray<TReviewSnap>;
+begin
+  FState.Rec('a.pas').Ts := 1000;
+  FState.Rec('b.pas').Ts := 2000;                  // revisto de novo depois da copia
+  FState.Rec('c.pas').Ts := 3000;
+  FState.Rec('c.pas').Rev := 'ja-tem';
+  SetLength(B, 4);
+  B[0].Path := 'a.pas'; B[0].Rev := 'h'; B[0].Ts := 1000;
+  B[1].Path := 'b.pas'; B[1].Rev := 'h'; B[1].Ts := 1500;
+  B[2].Path := 'c.pas'; B[2].Rev := 'h'; B[2].Ts := 3000;
+  B[3].Path := 'x.pas'; B[3].Rev := 'h'; B[3].Ts := 1000;     // ja nao existe no progresso
+  Assert.AreEqual(1, ApplyBackfill(FState, B));
+  Assert.AreEqual('h', FState.Find('a.pas').Rev);
+  Assert.AreEqual('', FState.Find('b.pas').Rev);
+  Assert.AreEqual('ja-tem', FState.Find('c.pas').Rev);
+  Assert.IsNull(FState.Find('x.pas'));
 end;
 
 end.

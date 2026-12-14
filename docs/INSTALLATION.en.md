@@ -16,7 +16,7 @@ CodeManager is a standalone Windows application, not a design-time component or 
 
 - RAD Studio / Delphi 13 with the Win64 compiler
 - Windows 10/11
-- Chart4D 1.2.0, installed using the RAD Studio GetIt Package Manager
+- Chart4D 1.3.0 (1.2.0 also works), installed using the RAD Studio GetIt Package Manager
 - DUnitX (bundled with Delphi) for tests
 
 ```bat
@@ -27,7 +27,7 @@ build.bat Release Win64
 
 Output: `out\bin\Win64\Release\CodeManager.exe`.
 
-`build.bat` defaults to a Delphi installation at `C:\Program Files (x86)\Embarcadero\Studio\37.0`; override with `CM_RSVARS` pointing to another `rsvars.bat` if needed. The `.dproj` defaults to Chart4D under `%USERPROFILE%\Documents\Embarcadero\Studio\37.0\CatalogRepository\Chart4D-13\1.2.0`. If Chart4D is elsewhere, set `Chart4DDir` to its root folder (the one containing `Source`).
+`build.bat` defaults to a Delphi installation at `C:\Program Files (x86)\Embarcadero\Studio\37.0`; override with `CM_RSVARS` pointing to another `rsvars.bat` if needed. The `.dproj` defaults to Chart4D under `%USERPROFILE%\Documents\Embarcadero\Studio\37.0\CatalogRepository\Chart4D-13\1.3.0`, falling back to `...\Chart4D-13\1.2.0` when 1.3.0 is not installed. If Chart4D is elsewhere, set `Chart4DDir` to its root folder (the one containing `Source`).
 
 Chart4D is compiled into the executable from source and is **not an additional runtime package** required by users of the published binary.
 

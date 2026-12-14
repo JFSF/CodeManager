@@ -128,8 +128,10 @@ type
     procedure DevSonarDemo;
     procedure DevPrintPreview(APage, ADpi: Integer; ALandscape: Boolean; const AFile: string);
 {$ENDIF}
+    procedure FitRail;
   protected
     procedure DoShow; override;
+    procedure Resize; override;
   public
     procedure KeyDown(var Key: Word; var KeyChar: WideChar; Shift: TShiftState); override;
     constructor Create(AOwner: TComponent); override;
@@ -375,6 +377,32 @@ begin
   FThemeBtn.Align := TAlignLayout.Bottom;
   FThemeBtn.Height := 44;
   FThemeBtn.Margins.Rect := TRectF.Create(20, 0, 20, 20);
+  FitRail;
+end;
+
+// os botoes com nome precisam do logotipo (20 + 40 + 14), de 62 + 6 cada e do botao do tema (44 + 20); numa janela mais
+// baixa (o minimo e 640) ficam so com o icone e o nome passa para a dica, em vez de os ultimos desaparecerem por baixo
+// do botao do tema
+procedure TMainForm.FitRail;
+var
+  P: TPage;
+  Compact: Boolean;
+begin
+  Compact := ClientHeight < 74 + (Ord(High(TPage)) + 1) * 68 + 64;
+  for P := Low(TPage) to High(TPage) do
+    if FNav[P] <> nil then
+    begin
+      FNav[P].Height := IfThen(Compact, 44, 62);
+      FNav[P].Margins.Bottom := IfThen(Compact, 2, 6);
+      FNav[P].Hint := IfThen(Compact, FNav[P].Text, '');
+      FNav[P].ShowHint := Compact;
+    end;
+end;
+
+procedure TMainForm.Resize;
+begin
+  inherited;
+  FitRail;
 end;
 
 procedure TMainForm.BuildHeader;
@@ -398,13 +426,15 @@ begin
   FBadgeLabel.Align := TAlignLayout.Client;
   FBadgeLabel.HAlign := TTextAlign.Center;
 
+  // as alturas acompanham a escala do texto (Aspeto): a 125% o titulo ja nao cabia nos 38 px
   FTitle := TCMLabel.Make(FHeader, Tr('Projeto'), 26, True);
   FTitle.Align := TAlignLayout.Top;
-  FTitle.Height := 38;
+  FTitle.Height := Ceil(38 * TextScale);
   FTitle.Margins.Top := 26;
   FSubtitle := TCMLabel.Make(FHeader, '', 13, False, lcDim);
   FSubtitle.Align := TAlignLayout.Top;
-  FSubtitle.Height := 22;
+  FSubtitle.Height := Ceil(22 * TextScale);
+  FHeader.Height := 26 + FTitle.Height + FSubtitle.Height + 10;
 end;
 
 { ---------------------------------------------------------------- tema e navegacao }

@@ -2,7 +2,8 @@
     <PropertyGroup>
         <ProjectGuid>{6B0F3C1E-7A52-4D6B-9C1A-3E5D8B2F4A90}</ProjectGuid>
         <ProjectVersion>20.3</ProjectVersion>
-        <!-- Chart4D (GetIt). Para outra pasta defina a variavel de ambiente Chart4DDir. -->
+        <!-- Chart4D (GetIt): a 1.3.0 se estiver instalada, senao a 1.2.0. Para outra pasta defina a variavel de ambiente Chart4DDir. -->
+        <Chart4DDir Condition="'$(Chart4DDir)'=='' and Exists('$(USERPROFILE)\Documents\Embarcadero\Studio\37.0\CatalogRepository\Chart4D-13\1.3.0\Source')">$(USERPROFILE)\Documents\Embarcadero\Studio\37.0\CatalogRepository\Chart4D-13\1.3.0</Chart4DDir>
         <Chart4DDir Condition="'$(Chart4DDir)'==''">$(USERPROFILE)\Documents\Embarcadero\Studio\37.0\CatalogRepository\Chart4D-13\1.2.0</Chart4DDir>
         <FrameworkType>FMX</FrameworkType>
         <MainSource>CodeManager.dpr</MainSource>
@@ -79,10 +80,7 @@
         <DCC_DebugInfoInExe>true</DCC_DebugInfoInExe>
         <DCC_RemoteDebug>true</DCC_RemoteDebug>
     </PropertyGroup>
-    <PropertyGroup Condition="'$(Cfg_1_Win64)'!=''">
-        <Manifest_File>(None)</Manifest_File>
-        <AppDPIAwarenessMode>none</AppDPIAwarenessMode>
-    </PropertyGroup>
+    <PropertyGroup Condition="'$(Cfg_1_Win64)'!=''"/>
     <PropertyGroup Condition="'$(Cfg_2)'!=''">
         <DCC_LocalDebugSymbols>false</DCC_LocalDebugSymbols>
         <DCC_Define>RELEASE;$(DCC_Define)</DCC_Define>

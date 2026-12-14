@@ -24,7 +24,7 @@ Designed for developers maintaining, modernising, auditing or inheriting Delphi 
 - **Understand an unfamiliar codebase:** browse folders, units, methods, and their metrics.
 - **Find architectural hotspots:** inspect `uses` dependencies, coupling and cycles; explore class inheritance depth.
 - **Prioritise reviews:** track checked methods, notes, priorities and changes since a review.
-- **Document dependencies:** export software bills of materials in CycloneDX 1.5 and SPDX 2.3 JSON.
+- **Document dependencies:** export software bills of materials in CycloneDX 1.6 and SPDX 2.3 JSON.
 - **Make progress visible:** dashboards and charts track complexity, distribution and review progress.
 - **Compare plans with code:** use a Markdown specification to identify implemented, planned and extra elements.
 
@@ -49,7 +49,7 @@ Designed for developers maintaining, modernising, auditing or inheriting Delphi 
 | **Dependency graph** | Visual unit relationships from `uses`, coupling, cycles, HTML/SVG and Markdown reports |
 | **Review checklist** | Per-method review tracking, priority, notes, build/Sonar status and repository changes |
 | **Source viewer** | Read-only Delphi syntax highlighting with line numbers and method navigation |
-| **SBOM** | External unit inventory, provenance confidence, SHA-256, CycloneDX 1.5, SPDX 2.3 |
+| **SBOM** | External unit inventory, provenance confidence, SHA-256, CycloneDX 1.6, SPDX 2.3 |
 | **Dashboard** | Complexity hotspots, progress tracking, class depth, project overview and trends |
 | **Plan comparison** | Markdown-driven intended structure versus implemented code |
 | **Integrations** | Optional Git, Subversion, Mercurial and SonarQube integration |
@@ -70,7 +70,7 @@ See [installation and build instructions (English)](docs/INSTALLATION.en.md).
 
 ## Build from source
 
-**Build requirements:** RAD Studio / Delphi 13 (Win64 compiler), [Chart4D 1.2.0](https://github.com/GDKsoftware/Chart4D) installed via GetIt, and Windows 10/11.
+**Build requirements:** RAD Studio / Delphi 13 (Win64 compiler), [Chart4D 1.3.0](https://github.com/GDKsoftware/Chart4D) (1.2.0 also works) installed via GetIt, and Windows 10/11.
 
 ```bat
 git clone https://github.com/JFSF/CodeManager.git

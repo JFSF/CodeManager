@@ -58,6 +58,7 @@ type
       const AMeasure: TFunc<TMethodInfo, Integer>);
     procedure FillSonar;
     procedure Reset(AChart: TChart4D; AKind: TChartKind; const ATitle, ASubtitle: string);
+    procedure ChartHover(Sender: TObject; const Info: TChartHitInfo);
   protected
     procedure Resize; override;
   public
@@ -92,6 +93,28 @@ begin
   Result.GridColor := Pal.Border;
   Result.BaselineColor := Pal.BorderStrong;
   Result.ScaleFactor := ChartScale;
+  // o texto segue a escala escolhida no Aspeto; eixos e legendas a ~12 DIP (os 18 de origem davam 10,8, pequenos de mais)
+  Result.TitleFontSize := 28 * TextScale;
+  Result.SubtitleFontSize := 21 * TextScale;
+  Result.LegendFontSize := 20 * TextScale;
+  Result.AxisFontSize := 20 * TextScale;
+  Result.CaptionFontSize := 20 * TextScale;
+end;
+
+// a serie "o que falta": um cinzento com contraste de 3:1 (as cores dos contornos quase nao se viam)
+function NeutralSeriesColor: TAlphaColor;
+begin
+  Result := Pick(ThemeMode = tmDark, $FF6B757B, $FF8F9585);
+end;
+
+// o nome de uma categoria, cortado para nao comer a area das barras
+function ShortLabel(const AName: string): string;
+const
+  MaxLen = 28;
+begin
+  Result := AName;
+  if Length(Result) > MaxLen then
+    Result := Copy(Result, 1, MaxLen - 1) + '…';
 end;
 
 constructor TDashboardPage.Create(AOwner: TComponent; AParent: TFmxObject; const AHost: IPageHost);
@@ -246,6 +269,26 @@ begin
   Result.Parent := Card;
   Result.Align := TAlignLayout.Client;
   Result.ShowTooltips := True;
+  Result.OnDataPointHover := ChartHover;
+end;
+
+// no tema escuro a caixa da dica do Chart4D e sempre branca (com o texto claro do tema nao se le): o valor vai para a
+// dica da propria aplicacao
+procedure TDashboardPage.ChartHover(Sender: TObject; const Info: TChartHitInfo);
+var
+  C: TChart4D;
+begin
+  C := Sender as TChart4D;
+  if C.ShowTooltips or not Info.HasHit then
+  begin
+    C.Hint := '';
+    Exit;
+  end;
+  C.Hint := Info.CategoryLabel;
+  if Info.SeriesName <> '' then
+    C.Hint := C.Hint + ' · ' + Info.SeriesName;
+  C.Hint := C.Hint + ': ' + FormatFloat('0.##', Info.Value);
+  C.ShowHint := True;
 end;
 
 procedure TDashboardPage.StyleAll;
@@ -253,7 +296,11 @@ var
   C: TChart4D;
 begin
   for C in [FEvolution, FLayers, FStatus, FTop, FHist, FLayerMethods, FCompilaSonar, FPlanLayers, FPlanOverview, FComplexTop, FComplexDist, FParamsTop, FNestingTop, FCogTop, FCogDist, FClassesTop, FClassesDepth, FSonarDebt, FSonarTop] do
+  begin
     C.Plot.Style := ThemedStyle;
+    C.ShowTooltips := ThemeMode = tmLight;
+    C.Hint := '';
+  end;
 end;
 
 procedure TDashboardPage.ApplyTheme;
@@ -367,7 +414,8 @@ begin
     Exit;
   FEvolution.Plot.LegendPosition := TLegendPosition.Top;
   FEvolution.Plot.AddLineSeries(Tr('Ficheiros concluídos'), Days, FilesPct).Color := Pal.Accent;
-  FEvolution.Plot.AddLineSeries(Tr('Métodos revistos'), Days, MethodsPct).Color := Pal.FlagCompila;
+  // a cor do anel dos metodos na Checklist (a azul e a da marca Compila)
+  FEvolution.Plot.AddLineSeries(Tr('Métodos revistos'), Days, MethodsPct).Color := Pal.Star;
   Axis := FEvolution.Plot.YAxis;
   Axis.MinValue := 0;
   Axis.MaxValue := 100;
@@ -399,7 +447,7 @@ begin
   FLayers.Plot.LegendPosition := TLegendPosition.Top;
   FLayers.Plot.Categories := Names;
   FLayers.Plot.AddSeries(Tr('Concluídos'), Done).Color := Pal.Accent;
-  FLayers.Plot.AddSeries(Tr('Por concluir'), Pending).Color := Pal.BorderStrong;
+  FLayers.Plot.AddSeries(Tr('Por concluir'), Pending).Color := NeutralSeriesColor;
 end;
 
 // SonarQube: numeros do projecto e onde esta a divida tecnica. So aparece quando a ultima consulta traz medidas
@@ -530,7 +578,7 @@ begin
   FKpi[0].SetValues(Tr('Ficheiros concluídos'), Format('%d / %d', [FStats.DoneFiles, FStats.Files]),
     Format(Tr('%d%% do projeto'), [Pct(FStats.DoneFiles, FStats.Files)]), Files, Pal.Accent);
   FKpi[1].SetValues(Tr('Métodos revistos'), Format('%d / %d', [FStats.DoneMethods, FStats.Methods]),
-    Format(Tr('%d%% dos métodos'), [Pct(FStats.DoneMethods, FStats.Methods)]), Methods, Pal.FlagCompila);
+    Format(Tr('%d%% dos métodos'), [Pct(FStats.DoneMethods, FStats.Methods)]), Methods, Pal.Star);
   FKpi[2].SetValues(Tr('Compila'), Format('%d / %d', [FStats.FilesCompila, FStats.Files]),
     Format(Tr('%d%% dos ficheiros'), [Pct(FStats.FilesCompila, FStats.Files)]), Compila, Pal.FlagCompila);
   FKpi[3].SetValues(Tr('Sonar'), Format('%d / %d', [FStats.FilesSonar, FStats.Files]),
@@ -625,7 +673,7 @@ begin
     SetLength(Values, N);
     for I := 0 to N - 1 do
     begin
-      Names[I] := Items[I].Name;
+      Names[I] := ShortLabel(Items[I].Name);
       Values[I] := Items[I].Value;
     end;
   finally
@@ -651,7 +699,7 @@ begin
         if M.Lines > 0 then
           Inc(Levels[ComplexityLevel(M.Complexity)]);
   FillTopMethods(FComplexTop, Tr('Métodos mais complexos'), Tr('Os %d com maior complexidade ciclomática'),
-    Tr('Complexidade'), Pal.Pending,
+    Tr('Complexidade'), Pal.Accent,
     function(AMethod: TMethodInfo): Integer
     begin
       Result := AMethod.Complexity;
@@ -662,19 +710,21 @@ begin
   FComplexDist.Plot.Categories := [Tr('Simples'), Tr('Moderada'), Tr('Alta')];
   FComplexDist.Plot.AddSeries(Tr('Métodos'),
     [Levels[cxLow], Levels[cxModerate], Levels[cxHigh]]).Color := Pal.Accent;
+  // as moderadas e as altas sao poucas ao lado das simples: o numero em cima de cada barra
+  FComplexDist.Plot.ValueLabels := TValueLabelMode.All;
 end;
 
 // forma dos metodos: os com mais parametros e os mais aninhados
 procedure TDashboardPage.FillShape;
 begin
   FillTopMethods(FParamsTop, Tr('Métodos com mais parâmetros'), Tr('Os %d com mais parâmetros'),
-    Tr('Parâmetros'), Pal.FlagCompila,
+    Tr('Parâmetros'), Pal.Accent,
     function(AMethod: TMethodInfo): Integer
     begin
       Result := AMethod.ParamCount;
     end);
   FillTopMethods(FNestingTop, Tr('Métodos mais aninhados'), Tr('Os %d com maior aninhamento de blocos'),
-    Tr('Aninhamento'), Pal.FlagSonar,
+    Tr('Aninhamento'), Pal.Accent,
     function(AMethod: TMethodInfo): Integer
     begin
       Result := AMethod.Nesting;
@@ -695,7 +745,7 @@ begin
         if M.Lines > 0 then
           Inc(Levels[CognitiveLevel(M.Cognitive)]);
   FillTopMethods(FCogTop, Tr('Métodos de maior complexidade cognitiva'), Tr('Os %d com maior complexidade cognitiva'),
-    Tr('Cognitiva'), Pal.Danger,
+    Tr('Cognitiva'), Pal.Accent,
     function(AMethod: TMethodInfo): Integer
     begin
       Result := AMethod.Cognitive;
@@ -706,6 +756,7 @@ begin
   FCogDist.Plot.Categories := [Tr('Simples'), Tr('Moderada'), Tr('Alta')];
   FCogDist.Plot.AddSeries(Tr('Métodos'),
     [Levels[cxNone] + Levels[cxLow], Levels[cxModerate], Levels[cxHigh]]).Color := Pal.Accent;
+  FCogDist.Plot.ValueLabels := TValueLabelMode.All;
 end;
 
 // heranca: as classes mais profundas e quantas ha em cada profundidade (so classes e interfaces do projeto)
@@ -727,7 +778,7 @@ begin
     SetLength(Values, Length(Top));
     for I := 0 to High(Top) do
     begin
-      Names[I] := Top[I].Name;
+      Names[I] := ShortLabel(Top[I].Name);
       Values[I] := Top[I].Depth;
     end;
     Counts := H.Histogram;
@@ -745,12 +796,13 @@ begin
     Format(Tr('As %d com maior profundidade de herança'), [Length(Top)]));
   FClassesTop.Plot.Orientation := TChartOrientation.Horizontal;
   FClassesTop.Plot.Categories := Names;
-  FClassesTop.Plot.AddSeries(Tr('Profundidade'), Values).Color := Pal.FlagCompila;
+  FClassesTop.Plot.AddSeries(Tr('Profundidade'), Values).Color := Pal.Accent;
 
   Reset(FClassesDepth, TChartKind.Bar, Tr('Profundidade de herança'),
     Tr('Quantas classes em cada profundidade (1 = sem ancestral do projeto)'));
   FClassesDepth.Plot.Categories := Depths;
   FClassesDepth.Plot.AddSeries(Tr('Classes'), Amounts).Color := Pal.Accent;
+  FClassesDepth.Plot.ValueLabels := TValueLabelMode.All;
 end;
 
 // cobertura do plano: por camada (ficheiros) e o total de ficheiros e metodos; so com plano
@@ -837,7 +889,7 @@ begin
     SetLength(Counts, N);
     for I := 0 to N - 1 do
     begin
-      Names[I] := Units[I].BaseName;
+      Names[I] := ShortLabel(Units[I].BaseName);
       Counts[I] := Length(Units[I].Methods);
     end;
   finally
@@ -872,7 +924,19 @@ begin
   Reset(FHist, TChartKind.Histogram, Tr('Métodos por ficheiro'), Tr('Quantos ficheiros têm cada número de métodos'));
   if Length(Values) = 0 then
     Exit;
-  Width := Max(1, Ceil(MaxM / 8));
+  // um passo "redondo" (1, 2, 5, 10, 20, 25, 50...) perto de MaxM/10: limites de classe que se leem (0, 10, 20...)
+  Width := Max(1, Ceil(MaxM / 10));
+  if Width > 2 then
+    if Width <= 5 then
+      Width := 5
+    else if Width <= 10 then
+      Width := 10
+    else if Width <= 20 then
+      Width := 20
+    else if Width <= 25 then
+      Width := 25
+    else
+      Width := Ceil(Width / 50) * 50;
   FHist.Plot.SetHistogramData(Values, Width);
   if FHist.Plot.Series.Count > 0 then
     FHist.Plot.Series[0].Color := Pal.Accent;

@@ -30,6 +30,7 @@ type
     [Test] procedure FindsTheMapNextToTheExecutable;
     [Test] procedure FindsTheMapInThePlatformAndConfigurationFolder;
     [Test] procedure NoMapMeansEmpty;
+    [Test] procedure APackageMapIsNextToTheBplWithTheSuffix;
   end;
 
 implementation
@@ -304,6 +305,35 @@ begin
     D.Platform := 'Win64';
     D.Config := 'Release';
     Assert.AreEqual('', FindMapFile(D));
+  finally
+    Dir.Free;
+  end;
+end;
+
+procedure TMapFileTests.APackageMapIsNextToTheBplWithTheSuffix;
+var
+  Dir: TTempDir;
+  D: TDprojInfo;
+begin
+  Dir := TTempDir.Create;
+  try
+    D := Default(TDprojInfo);
+    D.Found := True;
+    D.FileName := Dir.Full('Demo.dproj');
+    D.ProjectName := 'Demo';
+    D.Platform := 'Win64';
+    D.Config := 'Release';
+    D.IsPackage := True;
+    D.BplOutput := '.\bpl';
+    D.DllSuffix := '290';
+    Dir.Write('Win64/Release/Demo.map', 'um mapa antigo');
+    Dir.Write('bpl/Demo290.map', 'map');
+    Assert.AreEqual(TPath.GetFullPath(Dir.Full('bpl/Demo290.map')), FindMapFile(D), 'o do .bpl ganha');
+    D.DllSuffix := '';
+    Dir.Write('bpl/Demo.map', 'map');
+    Assert.AreEqual(TPath.GetFullPath(Dir.Full('bpl/Demo.map')), FindMapFile(D), 'sem sufixo');
+    D.IsPackage := False;
+    Assert.AreEqual(TPath.GetFullPath(Dir.Full('Win64/Release/Demo.map')), FindMapFile(D), 'uma aplicacao ignora o BplOutput');
   finally
     Dir.Free;
   end;

@@ -317,7 +317,14 @@ begin
   begin
     R := SwatchRect(I);
     C := AccentPresetColors[I];
-    Shown := DeriveAccent(C, ThemeMode = tmDark, Pal.Surface);       // a cor tal como vai aparecer neste tema
+    // a cor tal como vai aparecer neste tema; a primeira e a original, que usa as cores proprias de cada paleta
+    if I = 0 then
+    begin
+      Shown.Accent := Pick(ThemeMode = tmDark, DarkPalette.Accent, LightPalette.Accent);
+      Shown.OnAccent := Pick(ThemeMode = tmDark, DarkPalette.OnAccent, LightPalette.OnAccent);
+    end
+    else
+      Shown := DeriveAccent(C, ThemeMode = tmDark, Pal.Surface, Pal.Surface2);
     FillRound(Canvas, R, R.Width / 2, Shown.Accent);
     if I = FActive then
     begin

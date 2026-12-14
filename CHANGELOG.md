@@ -15,6 +15,58 @@ Todas as alterações relevantes ficam registadas aqui. O formato segue o
   (MIT, Apache-2.0, BSD, MPL, GPL, LGPL, ISC, Zlib e outras), e só quando o texto a justifica. A lista ganha a coluna
   Licença; o resumo e os relatórios, o número de componentes sem licença conhecida e um ponto de atenção; o CycloneDX
   escreve `version`, `licenses` e a ligação do projeto, e o SPDX `versionInfo` e `licenseDeclared`.
+- **SBOM em CycloneDX 1.6:** o formato passa de 1.5 a **1.6**, a versão mínima que a BSI TR-03183-2 v2.1.0 aceita
+  (acompanha o DX.Comply 2.x). Os dois formatos levam o **copyright** do projeto (`LegalCopyright`), e as dependências
+  do CycloneDX saem por ordem: dois SBOM do mesmo projeto só diferem no número de série e na data.
+- **Grafo:** navegação pelo **teclado** (setas, `+`/`−`, `0` para ajustar, `Esc`, `Enter` para abrir) e **Shift + roda**
+  para deslocar na horizontal; muito afastado, o nome de cada unit dá lugar a uma barra que se desvanece (ideias do
+  DelphiNodeEditor).
+- **Chart4D 1.3.0:** o projeto usa a 1.3.0 quando está instalada e continua a compilar com a 1.2.0.
+- **Conforto visual:**
+  - **Contraste:** no tema claro, as marcas Compila e Sonar, a estrela e as cores das camadas do grafo chegam a 4,5:1
+    (texto) ou 3:1 (formas); no escuro, o texto secundário também se lê sobre os fundos realçados. As caixas de texto e
+    as barras de deslocamento têm um contorno visível, e as cores de destaque escolhidas no Aspeto leem-se também nos
+    fundos secundários.
+  - **Painel:** o texto dos eixos e das legendas passa de ~10,8 para ~12 px e segue a escala do Aspeto; os números dos
+    cartões encolhem para caber; as medidas do mesmo tipo usam a mesma cor; as distribuições mostram o número em cada
+    barra; nomes compridos cortam-se; o histograma usa limites redondos (0, 10, 20...); no tema escuro, a dica dos
+    gráficos (uma caixa branca ilegível) passa para a dica da aplicação.
+  - **Janela:** numa janela baixa a barra lateral fica só com os ícones (o nome vai para a dica), em vez de esconder os
+    últimos; o cabeçalho e os textos da página Projeto acompanham a escala do texto; a compilação Debug também se adapta
+    à escala do Windows.
+  - **Listas:** as etiquetas (EXTRA, ALTERADO, interface...) passam de 9,5 para 10,5 px; a assinatura dos métodos já não
+    repete `function`/`procedure`; na página Classes, o espaço reparte-se entre o nome e o ficheiro, que já não se corta.
+  - **Outros:** o ícone das Classes deixa de ser igual ao do Grafo; o grafo mostra quando tem o foco do teclado e os nós
+    esbatidos leem-se melhor; na página Acerca os valores ficam perto das etiquetas.
+
+### Correções
+
+- **SBOM, origem das units:** só o `lib\` e as pastas da Embarcadero em `source\` contam como Embarcadero; uma
+  biblioteca posta em `source\` ou nos `Extras\` da instalação passa a ser de terceiros (regra do DX.Comply).
+- **SBOM, configurações derivadas:** uma configuração criada a partir de outra (`CfgParent`) herda os caminhos, o mapa e
+  a versão da mãe, como no compilador.
+- **SBOM, ficheiro `.map`:** num package procura-se ao lado do `.bpl` e com o sufixo (`DCC_BplOutput`, `DllSuffix`,
+  também com os valores por omissão do IDE `$(BDSCOMMONDIR)\Bpl` e `$(Auto)`); um mapa sem units legíveis (cortado ou de
+  outro formato) já não põe todos os componentes «fora do mapa» e dá um aviso; a leitura
+  de mapas grandes é mais rápida (as expressões regulares compilam-se uma vez).
+- **Grafo:** a curva de um ciclo podia desaparecer quando muito aproximada junto à margem esquerda.
+
+### Desempenho
+
+- **Git/SVN/Hg em segundo plano:** a verificação dos ficheiros alterados desde a revisão (depois de cada análise e de
+  cada gravação vigiada) já não congela a janela; o histórico completo só se lê quando há revisões antigas sem commit
+  gravado. Um resultado que chega depois de reveres um ficheiro já não o volta a marcar como alterado.
+- **Dica de ficheiro alterado:** passar o rato já não espera pelo `git log`; o pormenor chega em segundo plano.
+- **Modo vigiar:** a reconciliação da árvore deixa de ser quadrática, os totais recontam-se uma vez por lote e os
+  ficheiros de compilação (`.dcu`, `.exe`, `.map`...) já não vão ao disco.
+- **Pesquisa no Mapa e na Checklist:** cada unit põe-se em minúsculas uma vez, não a cada tecla.
+- **Grafo, Classes, SBOM e Código:** o texto dos nós e a legenda ficam em cache por zoom; a pesquisa nas Classes deixa de
+  ser quadrática; o código guarda a linha mais longa, a largura da margem e os marcadores por linha; o texto mede-se com
+  a letra com que se desenha (nomes que saíam da caixa).
+
+### Manutenção
+
+- `.gitattributes` com o fim de linha CRLF nas fontes do Delphi e os binários marcados como tal (convenção do DX.Comply).
 
 ## [1.0.4] - 2026-10-06
 

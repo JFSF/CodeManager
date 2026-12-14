@@ -2,8 +2,9 @@
 
 { Mapa visual das dependencias: cada unit e um no e cada "uses" uma curva. As units dispoem-se em colunas
   (a da esquerda tem as que ninguem usa; cada coluna seguinte fica um passo mais "por baixo"), com a cor da
-  camada (pasta) e um traco vermelho nos ciclos. Arrasta-se para mover, a roda aproxima/afasta, um clique
-  seleciona uma unit e realca o que ela usa (a verde) e o que a usa (a azul).
+  camada (pasta) e um traco vermelho nos ciclos. Arrasta-se para mover, a roda aproxima/afasta (com Shift desloca
+  na horizontal), as setas deslocam, + e - aproximam, 0 ajusta a janela; um clique seleciona uma unit e realca o
+  que ela usa (a verde) e o que a usa (a azul), Esc larga a selecao e Enter abre-a.
 
   A forma dos nos e das ligacoes em curva de Bezier inspira-se no DelphiNodeEditor (MIT, HemulGM);
   o codigo aqui e proprio, a medida do CodeManager (ver THIRD-PARTY-NOTICES.md). }
@@ -36,6 +37,11 @@ type
     FOnSelect: TNotifyEvent;
     FOnOpen: TNotifyEvent;
     FDblClick: TDoubleClickTracker;
+    // textos ja cortados a medida de cada no ('' = por calcular) e largura da legenda; valem para FTextKey
+    FFitName, FFitDetail: TArray<string>;
+    FLegendW: Single;
+    FTextKey: string;
+    procedure CheckTextCache;
     procedure SetFilter(const Value: string);
     procedure SetEmptyText(const Value: string);
     procedure SetSimplify(const Value: Boolean);
@@ -55,6 +61,7 @@ type
     procedure MouseMove(Shift: TShiftState; X, Y: Single); override;
     procedure MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Single); override;
     procedure MouseWheel(Shift: TShiftState; WheelDelta: Integer; var Handled: Boolean); override;
+    procedure KeyDown(var Key: Word; var KeyChar: WideChar; Shift: TShiftState); override;
     procedure DoMouseLeave; override;
     procedure Resize; override;
   public
@@ -86,7 +93,7 @@ type
 implementation
 
 uses
-  CM.Lang;
+  CM.Lang, CM.Colors;
 
 const
   ColW = 300;
@@ -97,12 +104,15 @@ const
   MinZoom = 0.05;
   ReadableZoom = 0.75;
   MaxZoom = 2.5;
-
+  MinTextZoom = 0.42;                  // abaixo disto o nome ja nao se le
+  MinTextBarZoom = 0.15;               // e abaixo disto nem a barra que o substitui
+  KeyPanStep = 40;
 
 constructor TCMGraphView.Create(AOwner: TComponent);
 begin
   inherited;
   HitTest := True;
+  CanFocus := True;                    // para as teclas (setas, + e -, Esc, Enter)
   ClipChildren := True;
   FZoom := 1;
   FSelected := -1;
@@ -132,6 +142,8 @@ begin
   FGraph := AGraph;
   FSelected := -1;
   FHover := -1;
+  Hint := '';
+  FTextKey := '';                      // outros nos: a cache de textos refaz-se
   FLayerColors.Clear;
   FLayers := nil;
   FColSizes := nil;
@@ -170,10 +182,34 @@ begin
   Result := ColorOfLayer(FLayers[AIndex]);
 end;
 
+var
+  GLightTones: TDictionary<TAlphaColor, TAlphaColor>;   // cor da camada -> a mesma, escurecida para o tema claro
+
+// a paleta das camadas foi afinada para o fundo escuro; no claro cada cor escurece (mesmo tom) ate ter 3:1 sobre branco
+function LightTone(AColor: TAlphaColor): TAlphaColor;
+var
+  H, S, L: Double;
+begin
+  if GLightTones = nil then
+    GLightTones := TDictionary<TAlphaColor, TAlphaColor>.Create;
+  if GLightTones.TryGetValue(AColor, Result) then
+    Exit;
+  Result := AColor;
+  ColorToHsl(AColor, H, S, L);
+  while (ContrastRatio(Result, $FFFFFFFF) < 3) and (L > 0.1) do
+  begin
+    L := L - 0.02;
+    Result := HslToColor(H, S, L);
+  end;
+  GLightTones.Add(AColor, Result);
+end;
+
 function TCMGraphView.ColorOfLayer(const ALayer: string): TAlphaColor;
 begin
   if not FLayerColors.TryGetValue(ALayer, Result) then
-    Result := Pal.TextFaint;
+    Exit(Pal.TextFaint);
+  if ThemeMode = tmLight then
+    Result := LightTone(Result);
 end;
 
 procedure TCMGraphView.SetSimplify(const Value: Boolean);
@@ -373,7 +409,10 @@ begin
   begin
     S := ToScreen(WorldRect(E.Source));
     T := ToScreen(WorldRect(E.Target));
-    Box := TRectF.Create(Min(S.Left, T.Left), Min(S.Top, T.Top), Max(S.Right, T.Right) + 80, Max(S.Bottom, T.Bottom));
+    CurvePoints(S, T, FGraph.Nodes[E.Source].Level = FGraph.Nodes[E.Target].Level, P0, P1, P2, P3);
+    // uma curva de Bezier nunca sai da caixa dos seus quatro pontos: o teste e exacto mesmo com o laco de um ciclo
+    Box := TRectF.Create(Min(Min(P0.X, P1.X), Min(P2.X, P3.X)) - 4, Min(Min(P0.Y, P1.Y), Min(P2.Y, P3.Y)) - 4,
+      Max(Max(P0.X, P1.X), Max(P2.X, P3.X)) + 4, Max(Max(P0.Y, P1.Y), Max(P2.Y, P3.Y)) + 4);
     if not IntersectRect(Box, AView) then
       Continue;
     Out_ := Active and (E.Source = FSelected);
@@ -407,8 +446,7 @@ begin
       Thick := 1.6;
     end
     else
-      Col := Fade(Pal.TextFaint, 0.32);
-    CurvePoints(S, T, FGraph.Nodes[E.Source].Level = FGraph.Nodes[E.Target].Level, P0, P1, P2, P3);
+      Col := Fade(Pal.TextFaint, 0.45);
     FPath.Clear;
     FPath.MoveTo(P0);
     FPath.CurveTo(P1, P2, P3);
@@ -439,11 +477,10 @@ var
   Alpha: Single;
   Border, FillC: TAlphaColor;
   Rel: Integer;
-  Detail: string;
   ShowText: Boolean;
 begin
   P := Pal;
-  ShowText := FZoom >= 0.42;
+  ShowText := FZoom >= MinTextZoom;
   for I := 0 to FGraph.Nodes.Count - 1 do
   begin
     N := FGraph.Nodes[I];
@@ -457,7 +494,7 @@ begin
     if (Length(FMatch) > 0) and not FMatch[I] then
       Dim := True;
     if Dim then
-      Alpha := 0.3
+      Alpha := 0.45                    // secundario, mas ainda se le o nome
     else
       Alpha := 1;
 
@@ -485,11 +522,29 @@ begin
     if ShowText then
     begin
       TextR := TRectF.Create(R.Left + 14 * FZoom, R.Top + 2 * FZoom, R.Right - 14 * FZoom, R.Top + R.Height * 0.58);
-      DrawTextRect(Canvas, TextR, FitText(Canvas, N.Name, TextR.Width), Fade(P.Text, Alpha), 11.5 * FZoom, MonoFont,
-        [TFontStyle.fsBold]);
       SubR := TRectF.Create(R.Left + 14 * FZoom, R.Top + R.Height * 0.52, R.Right - 6 * FZoom, R.Bottom - 2 * FZoom);
-      Detail := TrF('usa %d · usada por %d', [N.FanOut, N.FanIn]);
-      DrawTextRect(Canvas, SubR, FitText(Canvas, Detail, SubR.Width), Fade(P.TextFaint, Alpha), 9.5 * FZoom, UiFont);
+      if FFitName[I] = '' then
+      begin
+        // FitText mede com a fonte do canvas: tem de ser a mesma com que o texto se desenha
+        Canvas.Font.Family := MonoFont;
+        Canvas.Font.Size := ScaledSize(11.5 * FZoom);
+        Canvas.Font.Style := [TFontStyle.fsBold];
+        FFitName[I] := FitText(Canvas, N.Name, TextR.Width);
+        Canvas.Font.Family := UiFont;
+        Canvas.Font.Size := ScaledSize(9.5 * FZoom);
+        Canvas.Font.Style := [];
+        FFitDetail[I] := FitText(Canvas, TrF('usa %d · usada por %d', [N.FanOut, N.FanIn]), SubR.Width);
+      end;
+      DrawTextRect(Canvas, TextR, FFitName[I], Fade(P.Text, Alpha), 11.5 * FZoom, MonoFont, [TFontStyle.fsBold]);
+      DrawTextRect(Canvas, SubR, FFitDetail[I], Fade(P.TextFaint, Alpha), 9.5 * FZoom, UiFont);
+    end
+    else if FZoom > MinTextBarZoom then
+    begin
+      // longe de mais para ler: uma barra no lugar do nome (do tamanho dele; a letra e monoespacada) que se desvanece
+      TextR := TRectF.Create(R.Left + 14 * FZoom, R.Top + R.Height * 0.3, R.Right - 14 * FZoom, R.Top + R.Height * 0.48);
+      TextR.Width := Min(TextR.Width, Length(N.Name) * 6.9 * FZoom);
+      FillRound(Canvas, TextR, 2 * FZoom, Fade(P.Text, Alpha * EnsureRange(0.5 * (FZoom - MinTextBarZoom) /
+        (MinTextZoom - MinTextBarZoom), 0, 0.5)));
     end;
   end;
 end;
@@ -504,10 +559,14 @@ begin
     Exit;
   X := 12;
   Y := 10;
-  RowW := 0;
-  for I := 0 to High(FLayers) do
-    RowW := Max(RowW, MeasureText(FLayers[I], 11, UiFont));
-  W := RowW + 44;
+  if FLegendW < 0 then
+  begin
+    RowW := 0;
+    for I := 0 to High(FLayers) do
+      RowW := Max(RowW, MeasureText(FLayers[I], 11, UiFont));
+    FLegendW := RowW + 44;
+  end;
+  W := FLegendW;
   R := TRectF.Create(X, Y, X + W, Y + 12 + Length(FLayers) * 20);
   FillRound(Canvas, R, 8, Fade(Pal.Surface, 0.92));
   StrokeRound(Canvas, R, 8, Pal.Border);
@@ -517,6 +576,22 @@ begin
     DrawTextRect(Canvas, TRectF.Create(X + 30, Y + 6 + I * 20, X + W - 4, Y + 28 + I * 20), FLayers[I], Pal.TextDim, 11,
       UiFont);
   end;
+end;
+
+// os textos cortados so mudam com o zoom, a escala, as fontes ou a lingua (e com o grafo: SetGraph limpa a chave)
+procedure TCMGraphView.CheckTextCache;
+var
+  Key: string;
+begin
+  Key := Format('%g|%g|%s|%s|%d', [FZoom, TextScale, MonoFont, UiFont, Ord(CurrentLang)]);
+  if Key = FTextKey then
+    Exit;
+  FTextKey := Key;
+  FFitName := nil;
+  FFitDetail := nil;
+  SetLength(FFitName, FGraph.Nodes.Count);
+  SetLength(FFitDetail, FGraph.Nodes.Count);
+  FLegendW := -1;
 end;
 
 procedure TCMGraphView.Paint;
@@ -529,9 +604,17 @@ begin
     DrawTextRect(Canvas, LocalRect, FEmptyText, Pal.TextFaint, 14, UiFont, [], TTextAlign.Center);
     Exit;
   end;
+  CheckTextCache;
   DrawEdges(View);
   DrawNodes(View);
   DrawLegend;
+  if IsFocused then
+  begin
+    // as teclas estao a ir para o mapa: um contorno discreto (para dentro, senao o recorte comia-o)
+    View := LocalRect;
+    View.Inflate(-1, -1);
+    StrokeRound(Canvas, View, 6, Fade(Pal.Accent, 0.6), 1.5);
+  end;
 end;
 
 { rato }
@@ -577,21 +660,22 @@ begin
   if Idx <> FHover then
   begin
     FHover := Idx;
+    // a dica so se refaz quando muda a unit apontada
+    if Idx >= 0 then
+    begin
+      N := FGraph.Nodes[Idx];
+      Hint := N.Path + sLineBreak + TrF('%d métodos · %d linhas · complexidade máx. %d',
+        [N.Methods, N.Lines, N.MaxComplexity]) + sLineBreak + TrF('usa %d · usada por %d', [N.FanOut, N.FanIn]);
+      ShowHint := True;
+    end
+    else
+      Hint := '';
     Repaint;
   end;
   if Idx >= 0 then
-  begin
-    N := FGraph.Nodes[Idx];
-    Cursor := crHandPoint;
-    Hint := N.Path + sLineBreak + TrF('%d métodos · %d linhas · complexidade máx. %d',
-      [N.Methods, N.Lines, N.MaxComplexity]) + sLineBreak + TrF('usa %d · usada por %d', [N.FanOut, N.FanIn]);
-    ShowHint := True;
-  end
+    Cursor := crHandPoint
   else
-  begin
     Cursor := crDefault;
-    Hint := '';
-  end;
 end;
 
 procedure TCMGraphView.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Single);
@@ -627,6 +711,15 @@ var
   NewZoom: Single;
 begin
   inherited;
+  if ssShift in Shift then
+  begin
+    // Shift + roda: desloca na horizontal (o grafo cresce para a direita)
+    FPanX := FPanX + WheelDelta / 2;
+    ClampPan;
+    Handled := True;
+    Repaint;
+    Exit;
+  end;
   NewZoom := EnsureRange(FZoom * Power(1.12, WheelDelta / 120), MinZoom, MaxZoom);
   // aproxima em volta do cursor
   FPanX := FLastX - (FLastX - FPanX) * NewZoom / FZoom;
@@ -637,10 +730,52 @@ begin
   Repaint;
 end;
 
+procedure TCMGraphView.KeyDown(var Key: Word; var KeyChar: WideChar; Shift: TShiftState);
+
+  procedure PanBy(ADx, ADy: Single);
+  begin
+    FPanX := FPanX + ADx;
+    FPanY := FPanY + ADy;
+    ClampPan;
+    Repaint;
+  end;
+
+begin
+  inherited;
+  if (FGraph = nil) or (FGraph.Nodes.Count = 0) then
+    Exit;
+  // as setas deslocam a vista, + e - aproximam, 0 ajusta a janela, Esc larga a selecao e Enter abre a unit
+  case Key of
+    vkLeft: PanBy(KeyPanStep, 0);
+    vkRight: PanBy(-KeyPanStep, 0);
+    vkUp: PanBy(0, KeyPanStep);
+    vkDown: PanBy(0, -KeyPanStep);
+    vkAdd: ZoomBy(1.25);
+    vkSubtract: ZoomBy(0.8);
+    vkEscape: SelectNode(-1);
+    vkReturn:
+      if (FSelected >= 0) and Assigned(FOnOpen) then
+        FOnOpen(Self)
+      else
+        Exit;
+  else
+    case KeyChar of
+      '+': ZoomBy(1.25);
+      '-': ZoomBy(0.8);
+      '0': FitToView(True);
+    else
+      Exit;
+    end;
+  end;
+  Key := 0;
+  KeyChar := #0;
+end;
+
 procedure TCMGraphView.DoMouseLeave;
 begin
   inherited;
   FHover := -1;
+  Hint := '';
   FDown := False;
   Repaint;
 end;
@@ -650,5 +785,10 @@ begin
   inherited;
   Repaint;
 end;
+
+initialization
+
+finalization
+  GLightTones.Free;
 
 end.

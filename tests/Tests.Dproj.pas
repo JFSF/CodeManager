@@ -36,6 +36,10 @@ type
     [Test] procedure PrefersTheDprojWithTheGivenName;
     [Test] procedure NoDprojMeansEmpty;
     [Test] procedure LoadsAFileFromDisk;
+    [Test] procedure ADerivedConfigurationInheritsFromItsParent;
+    [Test] procedure ADerivedConfigurationDoesNotTakeTheParentPlatformGroup;
+    [Test] procedure ACycleOfParentsDoesNotHang;
+    [Test] procedure APackageReadsItsOutputFolderAndSuffix;
   end;
 
 implementation
@@ -369,6 +373,86 @@ begin
   finally
     Dir.Free;
   end;
+end;
+
+// junta ao exemplo uma configuracao "Shipping" (Cfg_3) que deriva de AParent e so define o nome do executavel
+function WithShipping(const ASample, AParent: string): string;
+begin
+  Result := StringReplace(ASample, '  <ItemGroup>',
+    '  <PropertyGroup Condition="''$(Config)''==''Shipping'' or ''$(Cfg_3)''!=''''">' + Crlf +
+    '    <Cfg_3>true</Cfg_3>' + Crlf +
+    '  </PropertyGroup>' + Crlf +
+    '  <PropertyGroup Condition="''$(Cfg_3)''!=''''">' + Crlf +
+    '    <SanitizedProjectName>DemoShip</SanitizedProjectName>' + Crlf +
+    '  </PropertyGroup>' + Crlf +
+    '  <ItemGroup>', []);
+  Result := StringReplace(Result, '</ItemGroup>',
+    '  <BuildConfiguration Include="Shipping"><Key>Cfg_3</Key><CfgParent>' + AParent + '</CfgParent></BuildConfiguration>' +
+    Crlf + '  </ItemGroup>', []);
+end;
+
+procedure TDprojTests.ADerivedConfigurationInheritsFromItsParent;
+var
+  D: TDprojInfo;
+  P: string;
+  HasRelease: Boolean;
+begin
+  ParseDproj(WithShipping(Sample, 'Cfg_2'), 'C:\Proj\Demo.dproj', 'Shipping', 'Win64', nil, D);
+  Assert.AreEqual('Shipping', D.Config);
+  Assert.AreEqual(3, D.MapFileMode, 'o mapa detalhado vem da Release, a mae');
+  HasRelease := False;
+  for P in D.UnitSearchPath do
+    if P = 'src\Release' then
+      HasRelease := True;
+  Assert.IsTrue(HasRelease, 'os caminhos da Release tambem');
+  Assert.AreEqual('.\out\bin\Win64\Shipping', D.ExeOutput, 'e os da Base');
+  // derivada da Debug, herda a Debug (sem mapa)
+  ParseDproj(WithShipping(Sample, 'Cfg_1'), 'C:\Proj\Demo.dproj', 'Shipping', 'Win64', nil, D);
+  Assert.AreEqual(0, D.MapFileMode);
+end;
+
+procedure TDprojTests.ADerivedConfigurationDoesNotTakeTheParentPlatformGroup;
+var
+  D: TDprojInfo;
+  Xml: string;
+begin
+  // o grupo da Release so para Win64 (Cfg_2_Win64): o MSBuild nao o aplica a Shipping/Win64
+  Xml := StringReplace(WithShipping(Sample, 'Cfg_2'), '  <ItemGroup>',
+    '  <PropertyGroup Condition="''$(Cfg_2_Win64)''!=''''">' + Crlf +
+    '    <DCC_MapFile>1</DCC_MapFile>' + Crlf +
+    '  </PropertyGroup>' + Crlf +
+    '  <ItemGroup>', []);
+  ParseDproj(Xml, 'C:\Proj\Demo.dproj', 'Release', 'Win64', nil, D);
+  Assert.AreEqual(1, D.MapFileMode, 'a propria Release/Win64 usa-o');
+  ParseDproj(Xml, 'C:\Proj\Demo.dproj', 'Shipping', 'Win64', nil, D);
+  Assert.AreEqual(3, D.MapFileMode, 'a derivada fica com o da Release, sem o da plataforma');
+end;
+
+procedure TDprojTests.ACycleOfParentsDoesNotHang;
+var
+  D: TDprojInfo;
+  Xml: string;
+begin
+  // Release (Cfg_2) a dizer que deriva de Shipping (Cfg_3), que deriva de Release
+  Xml := StringReplace(WithShipping(Sample, 'Cfg_2'), '<Key>Cfg_2</Key>', '<Key>Cfg_2</Key><CfgParent>Cfg_3</CfgParent>', []);
+  ParseDproj(Xml, 'C:\Proj\Demo.dproj', 'Shipping', 'Win64', nil, D);
+  Assert.IsTrue(D.Found);
+  Assert.AreEqual(3, D.MapFileMode);
+end;
+
+procedure TDprojTests.APackageReadsItsOutputFolderAndSuffix;
+var
+  D: TDprojInfo;
+  Xml: string;
+begin
+  Xml := StringReplace(Sample, '<DCC_ExeOutput>',
+    '<DCC_BplOutput>.\bpl\$(Platform)</DCC_BplOutput><DllSuffix>290</DllSuffix><DCC_ExeOutput>', []);
+  ParseDproj(StringReplace(Xml, 'Demo.dpr', 'Demo.dpk', []), 'C:\Proj\Demo.dproj', 'Release', 'Win64', nil, D);
+  Assert.AreEqual('.\bpl\Win64', D.BplOutput);
+  Assert.AreEqual('290', D.DllSuffix);
+  // o $(Auto) do IDE nao se sabe expandir: fica sem sufixo
+  ParseDproj(StringReplace(Xml, '290', '$(Auto)', []), 'C:\Proj\Demo.dproj', 'Release', 'Win64', nil, D);
+  Assert.AreEqual('', D.DllSuffix);
 end;
 
 end.

@@ -1,0 +1,54 @@
+# Fins de linha e binarios do repositorio. Segue a convencao do DX.Comply
+# (https://github.com/omonien/DelphiStandards): no repositorio o texto fica com LF, na pasta de trabalho com CRLF.
+# O .bat precisa mesmo de CRLF: com LF o cmd.exe pode falhar nos "goto" e nos "call :etiqueta".
+
+# Fontes e projectos do Delphi
+*.pas text eol=crlf
+*.dfm text eol=crlf
+*.fmx text eol=crlf
+*.dpr text eol=crlf
+*.dpk text eol=crlf
+*.inc text eol=crlf
+*.rc text eol=crlf
+*.dproj text eol=crlf
+*.groupproj text eol=crlf
+
+# Configuracao, documentacao e dados
+*.json text eol=crlf
+*.xml text eol=crlf
+*.yml text eol=crlf
+*.yaml text eol=crlf
+*.properties text eol=crlf
+*.md text eol=crlf
+*.txt text eol=crlf
+*.tsv text eol=crlf
+*.html text eol=crlf
+*.css text eol=crlf
+*.js text eol=crlf
+*.svg text eol=crlf
+
+# Scripts
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.py text eol=crlf
+
+# Binarios
+*.res binary
+*.dcr binary
+*.ico binary
+*.bmp binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
+*.exe binary
+*.dll binary
+*.bpl binary
+*.dcp binary
+*.dcu binary
+*.lib binary
+*.obj binary
+*.o binary
+*.a binary

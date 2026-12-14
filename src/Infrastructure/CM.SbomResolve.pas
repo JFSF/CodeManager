@@ -28,6 +28,8 @@ type
 
 // onde esta instalado o Delphi: a variavel BDS e, se nao existir, a instalacao mais recente do registo ('' se nenhuma)
 function DetectDelphiRoot: string;
+// a pasta comum do Delphi ($(BDSCOMMONDIR)): Publico\Documentos\Embarcadero\Studio\<versao>, onde ficam os .bpl
+function BdsCommonDir(const ADelphiRoot: string): string;
 // as variaveis de ambiente definidas no IDE (Ferramentas > Opcoes > Variaveis de ambiente), com o nome em minusculas; sem o PATH
 // (quem chama liberta o dicionario)
 function IdeEnvironmentVars(const ADelphiRoot: string): TDictionary<string, string>;
@@ -37,8 +39,8 @@ function DelphiLibraryPaths(const ADelphiRoot, APlatform: string): TArray<string
 function FileSha256(const AFileName: string): string;
 // uma pasta esta dentro de outra (ou e a propria)?
 function IsUnderFolder(const APath, AFolder: string): Boolean;
-// o .map do projecto (se ja foi compilado com mapa): DCC_ExeOutput\<nome>.map, a pasta plataforma\configuracao ou a do
-// projecto; '' se nao existe
+// o .map do projecto (se ja foi compilado com mapa): num package, primeiro DCC_BplOutput\<nome><sufixo>.map; depois
+// DCC_ExeOutput\<nome>.map, a pasta plataforma\configuracao ou a do projecto; '' se nao existe
 function FindMapFile(const ADproj: TDprojInfo): string;
 // preenche o ficheiro, o hash, a origem e a confianca dos componentes
 procedure ResolveSbom(ASbom: TSbom; const AOptions: TSbomResolveOptions; const AProgress: TScanProgress = nil);
@@ -175,13 +177,17 @@ begin
   end;
 end;
 
+function BdsCommonDir(const ADelphiRoot: string): string;
+begin
+  Result := GetEnvironmentVariable('PUBLIC') + '\Documents\Embarcadero\Studio\' + ExtractFileName(ADelphiRoot);
+end;
+
 function ExpandIdeVars(const AText, ADelphiRoot, APlatform: string): string;
 begin
   Result := AText.Replace('$(BDS)', ADelphiRoot, [rfReplaceAll, rfIgnoreCase])
     .Replace('$(BDSLIB)', ADelphiRoot + '\lib', [rfReplaceAll, rfIgnoreCase])
     .Replace('$(Platform)', APlatform, [rfReplaceAll, rfIgnoreCase])
-    .Replace('$(BDSCOMMONDIR)', GetEnvironmentVariable('PUBLIC') + '\Documents\Embarcadero\Studio\' +
-      ExtractFileName(ADelphiRoot), [rfReplaceAll, rfIgnoreCase]);
+    .Replace('$(BDSCOMMONDIR)', BdsCommonDir(ADelphiRoot), [rfReplaceAll, rfIgnoreCase]);
 end;
 
 function IdeEnvironmentVars(const ADelphiRoot: string): TDictionary<string, string>;
@@ -305,6 +311,13 @@ begin
   Name := ADproj.ProjectName + '.map';
   Candidates := TList<string>.Create;
   try
+    // um package grava o .map ao lado do .bpl, com o sufixo no nome (Demo290.map)
+    if ADproj.IsPackage and (ADproj.BplOutput <> '') and not ADproj.BplOutput.Contains('$(') then
+    begin
+      if ADproj.DllSuffix <> '' then
+        Candidates.Add(TPath.Combine(TPath.Combine(Dir, ADproj.BplOutput), ADproj.ProjectName + ADproj.DllSuffix + '.map'));
+      Candidates.Add(TPath.Combine(TPath.Combine(Dir, ADproj.BplOutput), Name));
+    end;
     if ADproj.ExeOutput <> '' then
       Candidates.Add(TPath.Combine(TPath.Combine(Dir, ADproj.ExeOutput), Name));
     Candidates.Add(TPath.Combine(TPath.Combine(TPath.Combine(Dir, ADproj.Platform), ADproj.Config), Name));
@@ -337,28 +350,52 @@ begin
 end;
 
 const
-  // bibliotecas de terceiros que vem dentro da instalacao do Delphi (pastas de source\): continuam a ser de terceiros
-  ShippedThirdParty: array[0..6] of string = ('dunitx', 'dunit', 'indy10', 'indy', 'indyimpl', 'skia', 'flatbox2d');
+  // as pastas de source\ que sao da Embarcadero (db, websnap e clx so existem em instalacoes antigas). Tudo o resto que
+  // esteja dentro da instalacao e de terceiros: as bibliotecas que vem com o Delphi mas tem licenca propria (DUnit, DUnitX,
+  // Indy, Skia, FlatBox2D) e o que alguem la ponha (source\MinhaLib, Extras\, um CatalogRepository)
+  EmbarcaderoSourceFolders: array[0..17] of string = ('rtl', 'vcl', 'fmx', 'data', 'databinding', 'dataexplorer',
+    'experts', 'ibx', 'internet', 'property editors', 'soap', 'tethering', 'toolsapi', 'visualizers', 'xml', 'db',
+    'websnap', 'clx');
 
-function IsShippedThirdParty(const APath: string): Boolean;
-var
-  Lower, Folder: string;
+// uma unit das bibliotecas de terceiros que vem com o Delphi (Indy, DUnit, DUnitX, Skia, FlatBox2D), pelo nome.
+// As do Indy comecam por Id seguido de maiuscula (IdHTTP, IdGlobal); nenhuma unit da Embarcadero tem esse padrao
+function IsBundledThirdPartyUnit(const AUnitName: string): Boolean;
 begin
-  Lower := LowerCase(APath);
-  for Folder in ShippedThirdParty do
-    if Pos('\source\' + Folder + '\', Lower) > 0 then
-      Exit(True);
-  Result := False;
+  Result := ((Length(AUnitName) > 2) and AUnitName.StartsWith('Id') and CharInSet(AUnitName[3], ['A'..'Z'])) or
+    StartsText('DUnitX.', AUnitName) or StartsText('TestFramework', AUnitName) or StartsText('TestExtensions', AUnitName) or
+    StartsText('GUITestRunner', AUnitName) or StartsText('TextTestRunner', AUnitName) or
+    ContainsText(AUnitName, 'Skia') or StartsText('Box2D', AUnitName);
 end;
 
-// de quem e uma unit de fora do codigo analisado: da Embarcadero (se o ficheiro esta dentro da instalacao) ou de terceiros.
+// o ficheiro e da propria Embarcadero: esta em <Delphi>\lib\ (menos os DCU das bibliotecas de terceiros) ou numa pasta
+// conhecida de <Delphi>\source\
+function IsEmbarcaderoPath(const APath, ADelphiRoot: string): Boolean;
+var
+  Rel: string;
+  Slash: Integer;
+begin
+  if not IsUnderFolder(APath, ADelphiRoot) then
+    Exit(False);
+  Rel := LowerCase(Copy(TPath.GetFullPath(APath), Length(IncludeTrailingPathDelimiter(TPath.GetFullPath(ADelphiRoot))) + 1,
+    MaxInt));
+  // o lib\ tem tambem os DCU das bibliotecas de terceiros que vem com o Delphi: contam como terceiros pelo nome
+  if Rel.StartsWith('lib\') then
+    Exit(not IsBundledThirdPartyUnit(TPath.GetFileNameWithoutExtension(APath)));   // APath: Rel esta em minusculas
+  if not Rel.StartsWith('source\') then
+    Exit(False);
+  Rel := Copy(Rel, Length('source\') + 1, MaxInt);
+  Slash := Pos('\', Rel);
+  Result := (Slash > 1) and MatchText(Copy(Rel, 1, Slash - 1), EmbarcaderoSourceFolders);
+end;
+
+// de quem e uma unit de fora do codigo analisado: da Embarcadero (so as pastas dela dentro da instalacao) ou de terceiros.
 // As units do proprio projecto ja estao no grafo; uma que apareca noutra pasta, mesmo dentro da do projecto (uma biblioteca
 // copiada para libs\ ou modules\), e uma dependencia
 function OriginOfPath(const APath, AUnitName, ADelphiRoot: string): TSbomOrigin;
 var
   Lower: string;
 begin
-  if IsUnderFolder(APath, ADelphiRoot) and not IsShippedThirdParty(APath) then
+  if IsEmbarcaderoPath(APath, ADelphiRoot) then
   begin
     Lower := LowerCase(APath);
     if SameText(Copy(AUnitName, 1, 4), 'Vcl.') or (Pos('\source\vcl\', Lower) > 0) then

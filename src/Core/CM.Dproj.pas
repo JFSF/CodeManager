@@ -4,7 +4,8 @@
   caminhos de procura de units, os espacos de nomes e se o compilador gera o ficheiro .map.
 
   O .dproj e XML do MSBuild: varios PropertyGroup, cada um com uma condicao ("Base", "Cfg_1", "Cfg_2_Win64"...). Escolhe-se uma
-  configuracao e uma plataforma, juntam-se por ordem os grupos que lhes dizem respeito (o ultimo valor ganha; um valor que
+  configuracao e uma plataforma, juntam-se por ordem os grupos que lhes dizem respeito, incluindo os das configuracoes de
+  que ela deriva (CfgParent) (o ultimo valor ganha; um valor que
   usa $(Nome) leva o valor anterior da propria propriedade, como faz o MSBuild) e expandem-se as variaveis conhecidas.
   Le-se com expressoes regulares, sem MSXML, por isso funciona em qualquer lado.
 
@@ -35,6 +36,8 @@ type
     Namespaces: TArray<string>;
     MapFileMode: Integer;             // DCC_MapFile: 0 nenhum, 1 segmentos, 2 publicos, 3 detalhado
     ExeOutput: string;                // DCC_ExeOutput, com as variaveis expandidas ('' = pasta do projecto)
+    BplOutput: string;                // DCC_BplOutput (onde um package grava o .bpl e o .map), expandido
+    DllSuffix: string;                // DllSuffix de um package ('290'); '' se nao tem ou se nao se consegue expandir
     IsPackage: Boolean;               // o projecto principal e um .dpk
   end;
 
@@ -157,8 +160,10 @@ var
   Vars: TDictionary<string, string>;
   Groups: TMatchCollection;
   G, E, B: TMatch;
-  Key, Cfg, Plat, Value, Prev, CfgKey: string;
+  Key, Cfg, Plat, Value, Prev, CfgKey, Parent: string;
   CfgList, PlatList: TList<string>;
+  Parents: TDictionary<string, string>;   // chave da configuracao -> chave da configuracao-mae (CfgParent), em minusculas
+  Depth: Integer;
 
   function Prop(const AName: string): string;
   begin
@@ -178,8 +183,9 @@ begin
   Vars := TDictionary<string, string>.Create;
   CfgList := TList<string>.Create;
   PlatList := TList<string>.Create;
+  Parents := TDictionary<string, string>.Create;
   try
-    // configuracoes e a chave de cada uma (Release -> Cfg_2)
+    // configuracoes, a chave de cada uma (Release -> Cfg_2) e de qual deriva (CfgParent)
     CfgKey := '';
     Cfg := AConfig;
     for B in TRegEx.Matches(AXml, '<BuildConfiguration\s+Include="([^"]+)"[^>]*>(.*?)</BuildConfiguration>',
@@ -190,6 +196,9 @@ begin
       E := TRegEx.Match(B.Groups[2].Value, '<Key>([^<]*)</Key>');
       if E.Success and (Cfg <> '') and SameText(B.Groups[1].Value, Cfg) then
         CfgKey := E.Groups[1].Value;
+      G := TRegEx.Match(B.Groups[2].Value, '<CfgParent>([^<]*)</CfgParent>');
+      if E.Success and G.Success then
+        Parents.AddOrSetValue(LowerCase(Trim(E.Groups[1].Value)), LowerCase(Trim(G.Groups[1].Value)));
     end;
     // plataformas activas
     for B in TRegEx.Matches(AXml, '<Platform\s+value="([^"]+)">\s*True\s*</Platform>', [roIgnoreCase]) do
@@ -241,6 +250,17 @@ begin
     begin
       Flags.Add(LowerCase(CfgKey), True);
       Flags.Add(LowerCase(CfgKey) + '_' + LowerCase(Plat), True);
+      // uma configuracao derivada (Cfg_3 de Release) herda os grupos da mae, e esta os da sua, ate a Base; para num ciclo.
+      // So a chave da mae: o MSBuild nunca liga o grupo da plataforma dela (Cfg_2_Win64), porque o cabecalho desse grupo
+      // vem antes do da derivada, que e quem liga Cfg_2
+      Key := LowerCase(CfgKey);
+      Depth := 0;
+      while Parents.TryGetValue(Key, Parent) and (Parent <> '') and (Parent <> 'base') and (Depth < 32) and
+            Flags.TryAdd(Parent, True) do
+      begin
+        Key := Parent;
+        Inc(Depth);
+      end;
     end;
 
     // variaveis proprias do projecto
@@ -285,7 +305,13 @@ begin
     AInfo.Namespaces := SplitList(Expand(Prop('DCC_Namespace'), Vars, Props));
     AInfo.MapFileMode := StrToIntDef(Trim(Prop('DCC_MapFile')), 0);
     AInfo.ExeOutput := Trim(Expand(Prop('DCC_ExeOutput'), Vars, Props));
+    AInfo.BplOutput := Trim(Expand(Prop('DCC_BplOutput'), Vars, Props));
+    // um sufixo que ficou com $(...) (o $(Auto) do IDE, por exemplo) nao da um nome de ficheiro em que se possa confiar
+    AInfo.DllSuffix := Trim(Expand(Prop('DllSuffix'), Vars, Props));
+    if AInfo.DllSuffix.Contains('$') then
+      AInfo.DllSuffix := '';
   finally
+    Parents.Free;
     PlatList.Free;
     CfgList.Free;
     Vars.Free;

@@ -6,7 +6,7 @@
 interface
 
 const
-  LangRows: array[0..624] of array[0..3] of string = (
+  LangRows: array[0..625] of array[0..3] of string = (
   ('Projeto', 'Project', 'Projet', 'Projekt'),
   ('Mapa', 'Map', 'Carte', 'Karte'),
   ('Checklist', 'Checklist', 'Checklist', 'Checkliste'),
@@ -620,6 +620,9 @@ const
   ('Não se encontrou o ficheiro .dproj: a versão e os caminhos de procura ficam por preencher.', 'The .dproj file was not found: the version and the search paths stay empty.', 'Le fichier .dproj est introuvable : la version et les chemins de recherche restent vides.', 'Die .dproj-Datei wurde nicht gefunden: Version und Suchpfade bleiben leer.'),
   ('Não se encontrou a instalação do Delphi: as units da Embarcadero só se reconhecem pelo nome.', 'The Delphi installation was not found: Embarcadero units are only recognised by name.', 'L''installation de Delphi est introuvable : les unités d''Embarcadero ne sont reconnues que par leur nom.', 'Die Delphi-Installation wurde nicht gefunden: Embarcadero-Units werden nur am Namen erkannt.'),
   ('Não se encontrou o ficheiro .map: compila o projeto com o mapa «Detailed» para confirmar as units ligadas.', 'The .map file was not found: build the project with a "Detailed" map to confirm the linked units.', 'Le fichier .map est introuvable : compile le projet avec une map « Detailed » pour confirmer les unités liées.', 'Die .map-Datei wurde nicht gefunden: Kompiliere das Projekt mit einer „Detailed“-Map, um die gebundenen Units zu bestätigen.'),
+  ('O ficheiro .map não tem units que se consigam ler (pode estar incompleto ou ter outro formato): volta a compilar o projeto com o mapa ligado.', 'The .map file has no readable units (it may be incomplete or in another format): build the project again with the map turned on.', 'Le fichier .map ne contient aucune unité lisible (il est peut-être incomplet ou dans un autre format) : recompile le projet avec la map activée.', 
+      'Die .map-Datei enthält keine lesbaren Units (sie ist vielleicht unvollständig oder hat ein anderes Format): Kompiliere das Projekt erneut mit eingeschalteter Ma'
+    + 'p.'),
   ('SBOM inspirado no DX.Comply (MIT, Olaf Monien).', 'SBOM inspired by DX.Comply (MIT, Olaf Monien).', 'SBOM inspirée de DX.Comply (MIT, Olaf Monien).', 'SBOM inspiriert von DX.Comply (MIT, Olaf Monien).'),
   ('classe', 'class', 'classe', 'Klasse'),
   ('interface', 'interface', 'interface', 'Schnittstelle'),

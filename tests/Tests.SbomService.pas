@@ -5,7 +5,8 @@
 interface
 
 uses
-  System.SysUtils, System.IOUtils, System.Hash, DUnitX.TestFramework, CM.Deps, CM.Sbom, CM.SbomService, Tests.Helpers;
+  System.SysUtils, System.IOUtils, System.Hash, Winapi.Windows, DUnitX.TestFramework, CM.Deps, CM.Sbom, CM.SbomService,
+  Tests.Helpers;
 
 type
   [TestFixture]
@@ -26,6 +27,8 @@ type
     [Test] procedure ProjectUnitsAreListedOnlyWhenAsked;
     [Test] procedure TheMapConfirmsAndAddsUnits;
     [Test] procedure AMissingMapRaisesAWarning;
+    [Test] procedure AMapWithoutUnitsIsNotUsed;
+    [Test] procedure APackageWithTheIdeDefaultsFindsItsMap;
     [Test] procedure TheMapCanBeSwitchedOff;
     [Test] procedure HashesCanBeSwitchedOff;
     [Test] procedure WithoutDelphiAWarningIsRaised;
@@ -223,6 +226,55 @@ begin
     Assert.AreEqual('', S.MapFile);
     Assert.IsTrue(S.Warnings.Contains('Não se encontrou o ficheiro .map: compila o projeto com o mapa «Detailed» para confirmar as units ligadas.'));
     Assert.AreEqual(0, S.NotLinkedCount);
+  finally
+    S.Free;
+  end;
+end;
+
+procedure TSbomServiceTests.AMapWithoutUnitsIsNotUsed;
+var
+  S: TSbom;
+begin
+  // um mapa sem linhas M= nem "Line numbers for" (um ficheiro cortado, por exemplo): existe, mas nao diz que units ficaram
+  WriteProject(False);
+  FDir.Write('proj/out/Win64/Release/Demo.map',
+    ' Start         Length     Name                   Class' + #13#10 +
+    ' 0001:00401000 0000F234H  .text                  CODE' + #13#10);
+  S := Gen;
+  try
+    Assert.AreEqual('', S.MapFile, 'o mapa nao se usa');
+    Assert.AreEqual(0, S.NotLinkedCount, 'nenhum componente fica "fora do mapa"');
+    Assert.IsTrue(S.Warnings.Contains('O ficheiro .map não tem units que se consigam ler (pode estar incompleto ou ter outro formato): volta a compilar o projeto com o mapa ligado.'));
+  finally
+    S.Free;
+  end;
+end;
+
+procedure TSbomServiceTests.APackageWithTheIdeDefaultsFindsItsMap;
+var
+  S: TSbom;
+  OldPublic: string;
+begin
+  // um package criado pelo IDE: DCC_BplOutput $(BDSCOMMONDIR)\Bpl\$(Platform) e DllSuffix $(Auto); a pasta comum vem
+  // da variavel PUBLIC, que aqui aponta para a pasta temporaria
+  FDir.Write('proj/Pkg.dproj',
+    '<Project><PropertyGroup><MainSource>Pkg.dpk</MainSource><Base>True</Base></PropertyGroup>' +
+    '<PropertyGroup Condition="''$(Base)''!=''''"><DCC_BplOutput>$(BDSCOMMONDIR)\Bpl\$(Platform)</DCC_BplOutput>' +
+    '<DllSuffix>$(Auto)</DllSuffix></PropertyGroup>' +
+    '<ItemGroup><BuildConfiguration Include="Release"><Key>Cfg_2</Key></BuildConfiguration></ItemGroup></Project>');
+  FDir.Write('proj/Core.pas', 'unit Core;');
+  FDir.Write('public/Documents/Embarcadero/Studio/37.0/Bpl/Win32/Pkg370.map',
+    'Detailed map of segments' + #13#10 + ' 0001:00000000 000071A4 C=CODE S=.text G=(none) M=System ACBP=A9' + #13#10);
+  FOptions.DelphiRoot := FDir.Full('Studio/37.0');
+  OldPublic := GetEnvironmentVariable('PUBLIC');
+  SetEnvironmentVariable('PUBLIC', PChar(FDir.Full('public')));
+  try
+    S := Gen;
+  finally
+    SetEnvironmentVariable('PUBLIC', PChar(OldPublic));
+  end;
+  try
+    Assert.AreEqual('Pkg370.map', ExtractFileName(S.MapFile));
   finally
     S.Free;
   end;

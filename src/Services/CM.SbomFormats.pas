@@ -1,6 +1,6 @@
 ﻿unit CM.SbomFormats;
 
-{ Escreve um SBOM (CM.Sbom) nos dois formatos padrao em JSON: CycloneDX 1.5 e SPDX 2.3. Cada componente e uma unit com o
+{ Escreve um SBOM (CM.Sbom) nos dois formatos padrao em JSON: CycloneDX 1.6 e SPDX 2.3. Cada componente e uma unit com o
   seu SHA-256 (quando se achou o ficheiro), a origem, a evidencia e a confianca. Os validadores conferem o essencial
   (campos obrigatorios, referencias que existem, identificadores unicos e hashes bem formados) e dizem o que falha.
 
@@ -38,7 +38,8 @@ uses
   System.Classes, System.IOUtils, System.JSON, System.DateUtils, System.TimeSpan, System.Generics.Collections, System.RegularExpressions, System.StrUtils;
 
 const
-  CdxSpecVersion = '1.5';
+  // 1.6: a versao minima que a BSI TR-03183-2 v2.1.0 aceita (o SPDX 2.3 nao chega para ela)
+  CdxSpecVersion = '1.6';
   SpdxVersion = 'SPDX-2.3';
   EmbarcaderoSupplier = 'Embarcadero Technologies, Inc.';
 
@@ -220,6 +221,8 @@ begin
     Sup.AddPair('name', P.Company);
     App.AddPair('supplier', Sup);
   end;
+  if P.Copyright <> '' then
+    App.AddPair('copyright', P.Copyright);
   Result.AddPair('component', App);
   Props := TJSONArray.Create;
   if P.FrameworkType <> '' then
@@ -247,6 +250,7 @@ var
   Entry: TJSONObject;
   Item: TPair<string, TList<string>>;
   Ref: string;
+  Keys: TArray<string>;
 begin
   Result := TJSONArray.Create;
   Deps := TDictionary<string, TList<string>>.Create;
@@ -273,12 +277,15 @@ begin
     end;
     Root.AddPair('dependsOn', RootDeps);
     Result.Add(Root);
-    for Item in Deps do
+    // por ordem do nome: o dicionario nao tem ordem, e assim dois SBOM do mesmo projecto so diferem no numero de serie e na data
+    Keys := Deps.Keys.ToArray;
+    TArray.Sort<string>(Keys);
+    for Key in Keys do
     begin
       Entry := TJSONObject.Create;
-      Entry.AddPair('ref', Item.Key);
+      Entry.AddPair('ref', Key);
       List := TJSONArray.Create;
-      for Ref in Item.Value do
+      for Ref in Deps[Key] do
         List.Add(Ref);
       Entry.AddPair('dependsOn', List);
       Result.Add(Entry);
@@ -302,7 +309,7 @@ begin
     Serial := NewGuidText;
   Root := TJSONObject.Create;
   try
-    Root.AddPair('$schema', 'http://cyclonedx.org/schema/bom-1.5.schema.json');
+    Root.AddPair('$schema', 'http://cyclonedx.org/schema/bom-' + CdxSpecVersion + '.schema.json');
     Root.AddPair('bomFormat', 'CycloneDX');
     Root.AddPair('specVersion', CdxSpecVersion);
     Root.AddPair('serialNumber', 'urn:uuid:' + Serial);
@@ -334,7 +341,7 @@ begin
 end;
 
 function SpdxPackage(const ASpdxId, AName, AVersion, ASupplier, AHash, ADescription: string; const ALicense: string = '';
-  const AHomePage: string = ''): TJSONObject;
+  const AHomePage: string = ''; const ACopyright: string = ''): TJSONObject;
 var
   Sums: TJSONArray;
   Sum: TJSONObject;
@@ -357,7 +364,7 @@ begin
     Result.AddPair('licenseDeclared', 'NOASSERTION');
   if IsWebUrl(AHomePage) then
     Result.AddPair('homepage', AHomePage);
-  Result.AddPair('copyrightText', 'NOASSERTION');
+  Result.AddPair('copyrightText', IfThen(ACopyright <> '', ACopyright, 'NOASSERTION'));
   if AHash <> '' then
   begin
     Sums := TJSONArray.Create;
@@ -429,7 +436,7 @@ begin
     Root.AddPair('creationInfo', Creation);
 
     Packages := TJSONArray.Create;
-    Packages.Add(SpdxPackage(RootId, ProjectNameOf(ASbom), P.Version, P.Company, '', P.Description));
+    Packages.Add(SpdxPackage(RootId, ProjectNameOf(ASbom), P.Version, P.Company, '', P.Description, '', '', P.Copyright));
     for C in ASbom.Components do
       Packages.Add(SpdxPackage(Ids[LowerCase(C.Name)], C.Name, C.Version, SupplierOf(C.Origin), C.Hash,
         OriginName(C.Origin) + ' · ' + EvidenceName(C.Evidence) + ' · ' + ConfidenceName(C.Confidence) +

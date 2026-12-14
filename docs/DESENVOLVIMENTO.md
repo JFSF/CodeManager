@@ -17,13 +17,14 @@ Como compilar, testar e contribuir com código para o CodeManager.
 | O quê | Versão | Notas |
 |---|---|---|
 | **RAD Studio / Delphi** | 13 (Florence) | Com o compilador de **Win64**. O caminho por omissão é `C:\Program Files (x86)\Embarcadero\Studio\37.0`. |
-| **Chart4D** | 1.2.0 | Instala-se pelo **GetIt** do IDE (*Chart4D*). É compilado a partir do código-fonte; **não** é preciso instalar pacotes. |
+| **Chart4D** | 1.3.0 (ou 1.2.0) | Instala-se pelo **GetIt** do IDE (*Chart4D*). É compilado a partir do código-fonte; **não** é preciso instalar pacotes. |
 | **Windows** | 10 ou 11 | A aplicação usa APIs do Windows (`ReadDirectoryChangesW`, DWM, registo). |
 | DUnitX | — | Já vem com o Delphi. |
 
 O `.dproj` procura o Chart4D em
-`%USERPROFILE%\Documents\Embarcadero\Studio\37.0\CatalogRepository\Chart4D-13\1.2.0`. Se o instalaste noutro sítio,
-define a variável de ambiente **`Chart4DDir`** com essa pasta (a que contém `Source\`).
+`%USERPROFILE%\Documents\Embarcadero\Studio\37.0\CatalogRepository\Chart4D-13\1.3.0` e, se essa pasta não existir, em
+`...\Chart4D-13\1.2.0`. O código só usa o que as duas versões têm. Se o instalaste noutro sítio, define a variável de
+ambiente **`Chart4DDir`** com essa pasta (a que contém `Source\`).
 
 ## Compilar
 

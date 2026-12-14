@@ -121,6 +121,14 @@ var
     DrawTextRect(Canvas, TagR, AText, AColor, 10, UiFont, [TFontStyle.fsBold], TTextAlign.Center);
   end;
 
+  // o FitText mede com a fonte do canvas: tem de ser a que se desenha a seguir
+  procedure SetFont(ASize: Single);
+  begin
+    Canvas.Font.Family := MonoFont;
+    Canvas.Font.Size := ScaledSize(ASize);
+    Canvas.Font.Style := [];
+  end;
+
 begin
   NameW := Max(120, Width - 16 - OriginW - LicenseW - ConfW - UsedW - HashW - 20);
   // cabecalho
@@ -157,11 +165,13 @@ begin
     if I = FHover then
       FillRound(Canvas, R, 6, Pal.Hover);
     X := 12;
+    SetFont(12);
     DrawTextRect(Canvas, TRectF.Create(X, R.Top, X + NameW, R.Bottom), FitText(Canvas, Row.Name, NameW), Pal.Text, 12,
       MonoFont);
     X := X + NameW + 8;
     Tag(Row.OriginText, Row.OriginColor, X, OriginW);
     X := X + OriginW;
+    SetFont(11);
     if Row.LicenseText = '' then
       DrawTextRect(Canvas, TRectF.Create(X, R.Top, X + LicenseW - 6, R.Bottom), '—', Pal.TextFaint, 11, MonoFont)
     else if Row.LicenseKnown then
@@ -185,7 +195,7 @@ begin
     ThumbH := Max(24, TrackH * (Height - HeadH) / (Length(FRows) * RowH + 8));
     ThumbR := TRectF.Create(Width - 9, HeadH + 4 + (TrackH - ThumbH) * (FScrollY / MaxScroll), Width - 3,
       HeadH + 4 + (TrackH - ThumbH) * (FScrollY / MaxScroll) + ThumbH);
-    FillRound(Canvas, ThumbR, 3, Fade(Pal.TextFaint, 0.55));
+    FillRound(Canvas, ThumbR, 3, Fade(Pal.TextFaint, 0.8));
   end;
 end;
 

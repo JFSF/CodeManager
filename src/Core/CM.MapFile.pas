@@ -30,7 +30,11 @@ var
   Seen: TDictionary<string, Boolean>;
   Line, Name: string;
   M: TMatch;
+  LineRe, SegRe: TRegEx;
 begin
+  // compiladas uma vez: a funcao de classe TRegEx.Match volta a compilar a expressao em cada linha
+  LineRe := TRegEx.Create('^\s*Line numbers for\s+([A-Za-z0-9_\.]+)\s*\(', [roIgnoreCase, roCompiled]);
+  SegRe := TRegEx.Create('\bM=([A-Za-z0-9_\.]+)\b', [roCompiled]);
   List := TList<string>.Create;
   Seen := TDictionary<string, Boolean>.Create;
   try
@@ -40,13 +44,13 @@ begin
       // um mapa detalhado tem centenas de milhares de linhas: so as que podem trazer uma unit passam pela expressao regular
       if Pos('Line numbers for', Line) > 0 then
       begin
-        M := TRegEx.Match(Line, '^\s*Line numbers for\s+([A-Za-z0-9_\.]+)\s*\(', [roIgnoreCase]);
+        M := LineRe.Match(Line);
         if M.Success then
           Name := M.Groups[1].Value;
       end
       else if Pos(' M=', Line) > 0 then
       begin
-        M := TRegEx.Match(Line, '\bM=([A-Za-z0-9_\.]+)\b');
+        M := SegRe.Match(Line);
         if M.Success then
           Name := M.Groups[1].Value;
       end;

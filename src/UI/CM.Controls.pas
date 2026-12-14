@@ -398,7 +398,7 @@ constructor TCMKpi.Create(AOwner: TComponent);
 begin
   inherited;
   Role := prSurface;
-  Radius := 14;
+  Radius := 12;                       // o mesmo dos outros cartoes
   Bordered := True;
 end;
 
@@ -419,7 +419,7 @@ const
 var
   P: TPalette;
   I: Integer;
-  Hi, X0, X1, Y0, Y1: Single;
+  Hi, X0, X1, Y0, Y1, Sz: Single;
   A, B: TPointF;
 
   function Pt(AIndex: Integer): TPointF;
@@ -432,7 +432,11 @@ begin
   inherited;
   P := Pal;
   DrawTextRect(Canvas, TRectF.Create(Pad, 12, Width - Pad, 32), FCaption, P.TextDim, 12.5, UiFont);
-  DrawTextRect(Canvas, TRectF.Create(Pad, 32, Width * 0.62, 68), FValue, P.Text, 26, MonoFont,
+  // o valor encolhe ate caber ("1073 / 2520" num cartao estreito ficava cortado)
+  Sz := 26;
+  while (Sz > 16) and (MeasureText(FValue, Sz, MonoFont, [TFontStyle.fsBold]) > Width * 0.62 - Pad) do
+    Sz := Sz - 1;
+  DrawTextRect(Canvas, TRectF.Create(Pad, 32, Width * 0.62, 68), FValue, P.Text, Sz, MonoFont,
     [TFontStyle.fsBold]);
   DrawTextRect(Canvas, TRectF.Create(Pad, 68, Width - Pad, 90), FSub, P.TextDim, 12, UiFont);
   if Length(FSpark) < 2 then
@@ -748,6 +752,7 @@ var
   R, IR, TR, BubbleR: TRectF;
   Fg: TAlphaColor;
   Style: TFontStyles;
+  Sz: Single;
 begin
   P := Pal;
   R := LocalRect;
@@ -761,9 +766,17 @@ begin
   IR := TRectF.Create(0, 0, 20, 20);
   IR.SetLocation((R.Width - 20) / 2, 11);
   DrawIcon(Canvas, FIcon, IR, Fg);
+  // botao baixo (barra compacta, janela pouco alta): so o icone; o nome fica na dica
+  if R.Height < 50 then
+    Exit;
   TR := TRectF.Create(0, 40, R.Width, R.Height - 4);
   if FSelected then Style := [TFontStyle.fsBold] else Style := [];
-  DrawTextRect(Canvas, TR, FText, Pick(FSelected, P.AccentStrong, P.TextDim), 10.5, UiFont,
+  // 11,5 quando o nome cabe; os mais compridos (Aparência em alemao, por exemplo) ficam a 10,5
+  if MeasureText(FText, 11.5, UiFont, Style) <= R.Width - 6 then
+    Sz := 11.5
+  else
+    Sz := 10.5;
+  DrawTextRect(Canvas, TR, FText, Pick(FSelected, P.AccentStrong, P.TextDim), Sz, UiFont,
     Style, TTextAlign.Center, TTextAlign.Leading);
 end;
 
@@ -942,7 +955,9 @@ begin
   P := Pal;
   R := LocalRect;
   FillRound(Canvas, R, 10, P.Surface);
-  StrokeRound(Canvas, R, 10, Pick(FFocused, P.Accent, P.Border), IfThen(FFocused, 1.5, 1));
+  // contorno com 3:1 sobre o fundo (o Border dos cartoes, a 1,3:1, quase nao mostrava onde se escreve)
+  StrokeRound(Canvas, R, 10, Pick(FFocused, P.Accent, Pick(ThemeMode = tmDark, $FF666E73, $FF878C80)),
+    IfThen(FFocused, 1.5, 1));
   if FHasIcon then
   begin
     IR := TRectF.Create(0, 0, 18, 18);
